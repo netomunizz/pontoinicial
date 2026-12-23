@@ -1,0 +1,15 @@
+node_modules/
+dist/
+_site/
+.env
+.env.*
+!.env.example
+*.log
+backups/
+.vite/
+.claude/
+.playwright-mcp/
+.tmp/
+CLAUDE.md
+*.tsbuildinfo
+privado/

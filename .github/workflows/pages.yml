@@ -1,0 +1,66 @@
+# Publica no GitHub Pages SOMENTE o build do aplicativo (dist/).
+# Código, banco, scripts e documentação ficam só no repositório.
+name: Publicar site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_KEY: ${{ vars.VITE_SUPABASE_KEY }}
+        run: |
+          set -euo pipefail
+          case "$VITE_SUPABASE_KEY" in sb_secret_*|"") echo "Chave ausente ou secret: abortado"; exit 1;; esac
+          npm run build
+      - name: Trava de segurança
+        run: |
+          set -euo pipefail
+          find dist -name '*.md' -delete
+          find dist -name '*.map' -delete
+          for f in supabase scripts docs src package.json CLAUDE.md README.md .env .env.local .github node_modules; do
+            test ! -e "dist/$f" || { echo "Arquivo proibido no site: $f"; exit 1; }
+          done
+          # chave secret real (prefixo + corpo) ou JWT de service_role (base64 de "service_role")
+          ! grep -rqE "sb_secret_[A-Za-z0-9_-]{16,}|c2VydmljZV9yb2xl" dist || { echo "Segredo encontrado no build"; exit 1; }
+          grep -q 'Content-Security-Policy' dist/index.html || { echo "CSP ausente"; exit 1; }
+          echo "Arquivos publicados:"; find dist -type f | sort
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist
+
+  publicar:
+    needs: montar
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
