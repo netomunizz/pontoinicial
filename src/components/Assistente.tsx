@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CreditCard, Pencil, SendHo
 import { IconeIA } from './Icones';
 import { supabase } from '../lib/supabase';
 import { buscarContas } from '../lib/buscarContas';
+import { buscarCompras, buscarLancados } from '../lib/buscarLancados';
 import { comContas } from '../lib/custo';
 import { mensagemErro, useSessao } from '../lib/sessao';
 import { isoLocal, somarDias } from '../lib/datas';
@@ -20,6 +21,7 @@ import { categoriaAprendida, contaDeSempre, type Passado } from '../lib/aprender
 import { ehRotina, responderRotina, type DadosRotina } from '../lib/rotina';
 import { separarLancamentos } from '../lib/separar';
 import { responder as responderPergunta } from '../lib/perguntas';
+import { comprasComoGasto, periodoCurto, responderLancados } from '../lib/lancados';
 import { precisaAgenda, responderConversa, type ItemAgenda } from '../lib/conversa';
 import type { Lancamento, ParcelaMes } from '../lib/financas';
 import { TREINOS, CARDIOS } from '../lib/checkin';
@@ -33,6 +35,7 @@ const EXEMPLOS = [
   'almocei 35, uber 20 e mercado 150 no débito',
   'gastei 100, 50 da moto e 50 do bolo',
   'treinei peito, gastei 700 calorias e bebi toda a água',
+  'fiz 2 compras hoje, não lembro se lancei',
   'o que vence essa semana?',
   'quantos treinos fiz esse mês?',
 ];
@@ -122,16 +125,24 @@ export function Assistente({ fechar }: { fechar: () => void }) {
         setMsgs((m) => [...m, { id: seq++, de: 'app', texto: resposta }]);
         return;
       }
-      const [tr, ip, pe, ct] = await Promise.all([
+      if (q.assunto === 'lancados') {
+        const { dados, erro } = await buscarLancados(q, isoLocal());
+        const resposta = erro ? `Não consegui buscar os dados: ${mensagemErro(erro)}` : responderLancados(q, { ...dados, cats, membros, uid, hoje: isoLocal() });
+        setMsgs((m) => [...m, { id: seq++, de: 'app', texto: resposta }]);
+        return;
+      }
+      const curto = periodoCurto(q.de, q.ate); // dia ou semana: o que foi gasto naqueles dias
+      const [tr, ip, pe, ct, cc] = await Promise.all([
         supabase.from('transactions').select('id,user_id,responsavel_id,conta_id,tipo,valor,dia,categoria_id,descricao,transferencia_id,estornado_em').gte('dia', q.de).lte('dia', q.ate),
         supabase.from('installments').select('valor, competencia, card_purchases(categoria_id, estornado_em, user_id, responsavel_id, descricao)').gte('competencia', `${q.de.slice(0, 7)}-01`).lte('competencia', q.ate),
         supabase.from('pessoas').select('conta_id,nome'),
         buscarContas(q.de, q.ate),
+        curto ? buscarCompras(q.de, q.ate) : { compras: [], error: null },
       ]);
-      const e = tr.error ?? ip.error ?? pe.error ?? ct.error;
+      const e = tr.error ?? ip.error ?? pe.error ?? ct.error ?? cc.error;
       const brutos = (tr.data ?? []) as Lancamento[]; // "o que foi pago" é o dinheiro que saiu; gasto é a conta no mês em que vence
       const resposta = e ? `Não consegui buscar os dados: ${mensagemErro(e)}`
-        : responderPergunta(q, { lancs: q.assunto === 'pagamentos' ? brutos : comContas(brutos, ct.contas, ct.ligadas), parcelas: (ip.data ?? []) as unknown as ParcelaMes[], cats, pessoasPix: new Map((pe.data ?? []).map((x) => [x.conta_id, x.nome])), membros, uid });
+        : responderPergunta(q, { lancs: q.assunto === 'pagamentos' || curto ? brutos : comContas(brutos, ct.contas, ct.ligadas), parcelas: curto ? comprasComoGasto(cc.compras) : (ip.data ?? []) as unknown as ParcelaMes[], curto, cats, pessoasPix: new Map((pe.data ?? []).map((x) => [x.conta_id, x.nome])), membros, uid });
       setMsgs((m) => [...m, { id: seq++, de: 'app', texto: resposta }]);
       return;
     }
@@ -240,10 +251,10 @@ export function Assistente({ fechar }: { fechar: () => void }) {
     setMsgs((m) => m.map((x) => (x.id === id ? { ...x, fechada: true, texto, desfazer } : x)));
 
   const outro = membros.find((m) => m.id !== uid)?.nome.split(' ')[0];
-  const comPeriodo = anterior && !['saldo', 'cartoes', 'vencer', 'comparar', 'peso'].includes(anterior.assunto);
+  const comPeriodo = anterior && !['saldo', 'cartoes', 'vencer', 'comparar', 'peso', 'lancados'].includes(anterior.assunto);
   const dicas = anterior
-    ? [...(comPeriodo ? ['e mês passado?'] : []), ...(outro && !['saldo', 'cartoes', 'vencer'].includes(anterior.assunto) && anterior.pessoa !== membros.find((m) => m.id !== uid)?.id ? [`e ${outro}?`] : []), 'o que vence essa semana?', 'quanto temos na conta?']
-    : ['quanto gastamos esse mês?', 'o que vence essa semana?', 'quantos dias faltam para o natal?', 'o que você sabe fazer?'];
+    ? [...(comPeriodo ? ['e mês passado?'] : anterior.assunto === 'lancados' ? ['e ontem?'] : []), ...(outro && !['saldo', 'cartoes', 'vencer'].includes(anterior.assunto) && anterior.pessoa !== membros.find((m) => m.id !== uid)?.id ? [`e ${outro}?`] : []), 'o que vence essa semana?', 'quanto temos na conta?']
+    : ['o que lancei hoje?', 'quanto gastamos esse mês?', 'o que vence essa semana?', 'quantos dias faltam para o natal?', 'o que você sabe fazer?'];
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Assistente">

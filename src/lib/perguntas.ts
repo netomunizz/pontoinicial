@@ -13,6 +13,8 @@ export interface DadosPergunta {
   pessoasPix: ReadonlyMap<string, string>;
   membros: { id: string; nome: string }[];
   uid: string;
+  /** dia ou semana: cartão pela data da compra (lib/lancados.ts) */
+  curto?: boolean;
 }
 
 const quemDe = (l: { responsavel_id?: string; user_id: string }) => l.responsavel_id ?? l.user_id;
@@ -74,11 +76,12 @@ export function responder(q: Pergunta, d: DadosPergunta): string {
 
   const r = resumo(ls, pc, ids);
   const pend = ls.reduce((t, l) => t + (l.conta === 'pendente' ? -centavos(l.valor) : 0), 0);
+  const credito = d.curto && pc.length ? '\nCompra no crédito entra inteira no dia em que foi feita.' : '';
   const nota = pend ? ` (${brl(pend)} são contas que ainda não foram pagas)` : '';
   if (q.assunto === 'gastos') {
     const grupos = gastosPorGrupo(ls, pc, d.cats, d.pessoasPix);
     if (!r.saidas) return `${nome} não ${q.pessoa === 'casal' ? 'tiveram' : 'teve'} gastos ${q.rotulo}.`;
-    return `${nome} ${q.pessoa === 'casal' ? 'gastaram' : 'gastou'} ${brl(r.saidas)} ${q.rotulo}${nota}. Onde mais foi:\n${top(grupos)}`;
+    return `${nome} ${q.pessoa === 'casal' ? 'gastaram' : 'gastou'} ${brl(r.saidas)} ${q.rotulo}${nota}. Onde mais foi:\n${top(grupos)}${credito}`;
   }
   if (q.assunto === 'entradas') {
     const grupos = ganhosPorCategoria(ls, d.cats);
@@ -95,6 +98,6 @@ export function responder(q: Pergunta, d: DadosPergunta): string {
     const lista = saidas.slice(0, 8).map((x) => `• ${x.dia.slice(8)}/${x.dia.slice(5, 7)} ${x.nome}: ${brl(x.valor)}`).join('\n');
     return `${nome} ${q.pessoa === 'casal' ? 'pagaram' : 'pagou'} ${brl(total)} ${q.rotulo} (${saidas.length} ${saidas.length === 1 ? 'pagamento' : 'pagamentos'}). Os mais recentes:\n${lista}${saidas.length > 8 ? '\n…veja todos em Relatórios › Detalhado.' : ''}`;
   }
-  if (r.entradas === 0) return `${nome} ${q.rotulo}: ${q.pessoa === 'casal' ? 'gastaram' : 'gastou'} ${brl(r.saidas)}${nota}. Nenhuma entrada foi lançada, então ainda não dá para dizer quanto sobra.`;
-  return `${nome} ${q.rotulo}: entrou ${brl(r.entradas)}, ${q.pessoa === 'casal' ? 'gastaram' : 'gastou'} ${brl(r.saidas)}${nota} e ${r.economia >= 0 ? `sobrou ${brl(r.economia)}` : `faltou ${brl(-r.economia)}`}.`;
+  if (r.entradas === 0) return `${nome} ${q.rotulo}: ${q.pessoa === 'casal' ? 'gastaram' : 'gastou'} ${brl(r.saidas)}${nota}. Nenhuma entrada foi lançada, então ainda não dá para dizer quanto sobra.${credito}`;
+  return `${nome} ${q.rotulo}: entrou ${brl(r.entradas)}, ${q.pessoa === 'casal' ? 'gastaram' : 'gastou'} ${brl(r.saidas)}${nota} e ${r.economia >= 0 ? `sobrou ${brl(r.economia)}` : `faltou ${brl(-r.economia)}`}.${credito}`;
 }

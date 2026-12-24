@@ -4,6 +4,7 @@ import { categoriaDoTexto, lerNumero, normalizar, type Contexto } from './assist
 import { inicioSemana, somarDias, ultimoDiaMes } from './datas';
 import type { Dieta } from './tipos';
 import { entenderConversa, type Conversa } from './conversa';
+import { pedeLancados, quantasDoTexto, termoDaBusca } from './lancados';
 
 export interface CtxChat {
   hoje: string;
@@ -27,8 +28,12 @@ export interface PropostaCheckin {
 export interface PropostaLembrete { titulo: string; dia: string; anual: boolean; tipo: 'lembrete' | 'data' }
 export interface PropostaEstudo { dia: string; materia: string; materiaId: string | null; minutos: number | null }
 export type AssuntoRotina = 'treinos' | 'cardio' | 'estudos' | 'agua' | 'peso' | 'calorias' | 'saldo' | 'cartoes' | 'vencer' | 'comparar';
-export type Assunto = 'gastos' | 'entradas' | 'pagamentos' | 'confeitaria' | 'resumo' | AssuntoRotina;
-export interface Pergunta { assunto: Assunto; pessoa: string | 'casal'; de: string; ate: string; rotulo: string; categoriaId: string | null }
+export type Assunto = 'gastos' | 'entradas' | 'pagamentos' | 'confeitaria' | 'resumo' | 'lancados' | AssuntoRotina;
+export interface Pergunta {
+  assunto: Assunto; pessoa: string | 'casal'; de: string; ate: string; rotulo: string; categoriaId: string | null;
+  // só em "lancados"
+  so?: 'compras' | 'tudo'; busca?: string; quantas?: number | null; porLancamento?: boolean; semPeriodo?: boolean;
+}
 
 export type Intencao =
   | { tipo: 'contas'; p: PropostaContas }
@@ -354,6 +359,59 @@ function periodoAVencer(t: string, hoje: string) {
   return { de: hoje, ate: somarDias(hoje, 15), rotulo: 'nos próximos 15 dias' };
 }
 
+/** Mês sem ano no que já foi lançado: o mais perto de hoje (em dezembro, "janeiro" é o que vem). */
+function anoMaisPerto(mes: number, hoje: string): number {
+  const ah = Number(hoje.slice(0, 4)), mh = Number(hoje.slice(5, 7)), longe = mes - mh;
+  return longe > 6 ? ah - 1 : longe < -6 ? ah + 1 : ah;
+}
+
+/** "dia 20", "20/12", "anteontem", "no sábado" */
+function diaLancado(t: string, hoje: string): { de: string; ate: string; rotulo: string } | null {
+  const um = (d: string, rotulo: string) => ({ de: d, ate: d, rotulo });
+  if (/\banteontem\b/.test(t)) return um(somarDias(hoje, -2), 'anteontem');
+  if (/\b(agora(?: ha)?(?: pouco)?|mais cedo|(?:essa|esta) (?:manha|tarde|noite))\b/.test(t)) return um(hoje, 'hoje');
+  const comMes = new RegExp(String.raw`\b(\d{1,2})(?:\/(\d{1,2})|\s+de\s+(${MESES.join('|')}))(?:(?:\/|\s+de\s+)(\d{4}|\d{2}))?\b`).exec(t);
+  if (comMes) {
+    const d = Number(comMes[1]), mes = comMes[2] ? Number(comMes[2]) : MESES.indexOf(comMes[3]) + 1;
+    if (mes < 1 || mes > 12) return null;
+    const ano = comMes[4] ? Number(comMes[4].length === 2 ? `20${comMes[4]}` : comMes[4]) : anoMaisPerto(mes, hoje), x = `${ano}-${pad(mes)}`;
+    if (d < 1 || d > Number(ultimoDiaMes(x).slice(8))) return null;
+    return um(`${x}-${pad(d)}`, `no dia ${pad(d)}/${pad(mes)}${ano === Number(hoje.slice(0, 4)) ? '' : `/${ano}`}`);
+  }
+  const soDia = /\bdia\s+(\d{1,2})\b/.exec(t);
+  if (soDia && Number(soDia[1]) >= 1 && Number(soDia[1]) <= 31) {
+    // o mais recente que já passou
+    let d = hoje;
+    while (Number(d.slice(8)) !== Number(soDia[1])) d = somarDias(d, -1);
+    return um(d, `no dia ${d.slice(8)}/${d.slice(5, 7)}`);
+  }
+  const s = new RegExp(String.raw`\b(?:na|no|nesta|neste|nessa|nesse|de|desta|deste|desse|dessa)\s+(${SEMANA.join('|')})\b`).exec(t);
+  if (!s) return null;
+  const d = somarDias(hoje, -((new Date(`${hoje}T12:00`).getDay() - SEMANA.indexOf(s[1]) + 7) % 7 || 7));
+  const nome = s[1] === 'terca' ? 'terça' : s[1] === 'sabado' ? 'sábado' : s[1];
+  return um(d, `${/^(sabado|domingo)$/.test(s[1]) ? 'no' : 'na'} ${nome} (${d.slice(8)}/${d.slice(5, 7)})`);
+}
+
+function periodoLancado(t: string, hoje: string) {
+  const dia = diaLancado(t, hoje);
+  if (dia) return dia;
+  const mes = new RegExp(String.raw`\b(${MESES.join('|')})\b`).exec(t);
+  if (mes && !/\b20\d{2}\b/.test(t)) return periodoDoTexto(`${mes[1]} de ${anoMaisPerto(MESES.indexOf(mes[1]) + 1, hoje)}`, hoje);
+  return mes || PERIODO.test(t) ? periodoDoTexto(t, hoje) : null;
+}
+
+/** "o que lancei hoje?", "não lembro se lancei o mercado" */
+function lancados(t: string, ctx: CtxChat): Pergunta | null {
+  const p = pedeLancados(t);
+  if (!p) return null;
+  const outro = ctx.membros.find((m) => m.id !== ctx.uid && new RegExp(`\\b${normalizar(m.nome.split(' ')[0])}\\b`).test(t));
+  const periodo = periodoLancado(t, ctx.hoje);
+  return {
+    assunto: 'lancados', pessoa: outro?.id ?? 'casal', categoriaId: null, ...p, quantas: quantasDoTexto(t),
+    busca: termoDaBusca(t, ctx.membros.map((m) => m.nome)), semPeriodo: !periodo, ...(periodo ?? { de: somarDias(ctx.hoje, -60), ate: ctx.hoje, rotulo: '' }),
+  };
+}
+
 /** "e mês passado?", "e a Ana?", "e com lazer?": aproveita a pergunta anterior e troca só o que foi dito. */
 function continuacao(t: string, ctx: CtxChat): Pergunta | null {
   const q = ctx.anterior;
@@ -361,6 +419,12 @@ function continuacao(t: string, ctx: CtxChat): Pergunta | null {
   const resto = t.replace(/^e\s+/, '').replace(/\?/g, '').trim();
   const pessoa = pessoaDoTexto(resto, ctx);
   const temPeriodo = PERIODO.test(resto) || lerMes(resto, ctx.hoje) !== null;
+  if (q.assunto === 'lancados') {
+    const periodo = periodoLancado(resto, ctx.hoje);
+    const busca = termoDaBusca(resto, ctx.membros.map((m) => m.nome));
+    if (!pessoa && !periodo && !busca) return null;
+    return { ...q, quantas: null, busca: busca || q.busca, pessoa: pessoa ?? q.pessoa, ...(periodo ? { ...periodo, semPeriodo: false } : {}) };
+  }
   const categoriaId = q.assunto === 'gastos' ? categoriaDoTexto(resto, ctx.categorias, 'despesa') : q.assunto === 'entradas' ? categoriaDoTexto(resto, ctx.categorias, 'receita') : null;
   if (!pessoa && !temPeriodo && !categoriaId) return null;
   const periodo = temPeriodo ? (q.assunto === 'vencer' ? periodoAVencer(resto, ctx.hoje) : periodoDoTexto(resto, ctx.hoje)) : { de: q.de, ate: q.ate, rotulo: q.rotulo };
@@ -393,6 +457,8 @@ function pergunta(t: string, ctx: CtxChat): Pergunta | null {
 export function entender(texto: string, ctx: CtxChat): Intencao {
   const original = texto.normalize('NFC').trim();
   const t = normalizar(original);
+  const j = lancados(t, ctx);
+  if (j) return { tipo: 'pergunta', p: j };
   const l = lembrete(original, t, ctx.hoje);
   if (l) return { tipo: 'lembrete', p: l };
   const cv = entenderConversa(t);
