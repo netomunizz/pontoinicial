@@ -100,7 +100,7 @@ export function Empreender() {
       </div>
       {membros.length > 1 && <button type="button" onClick={() => { setVer(ver === 'juntos' ? uid : 'juntos'); setMsg(null); }} className={`inline-flex items-center gap-1.5 text-sm ${ver === 'juntos' ? 'text-destaque-forte' : 'text-suave hover:text-tinta'}`}>
         <ChartColumn size={15} /> {ver === 'juntos' ? 'Voltar para um negócio' : 'Ver os dois juntos (resumo)'}</button>}
-      {ver !== 'juntos' && <Abas itens={[['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['produtos', 'Cardápio'], ['lembretes', 'Lembretes'], ['negocio', 'Resumo']] as const} atual={aba} mudar={(a) => { setAba(a); setMsg(null); }} />}
+      {ver !== 'juntos' && <Abas itens={[['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['produtos', 'Produtos'], ['lembretes', 'Lembretes'], ['negocio', 'Resumo']] as const} atual={aba} mudar={(a) => { setAba(a); setMsg(null); }} />}
       {msg && <p role={msg.erro ? 'alert' : 'status'} className={`text-sm ${msg.erro ? 'text-red-400' : 'text-emerald-400'}`}>{msg.texto}</p>}
       {!pronto && !msg && <p className="text-suave">Carregando…</p>}
 

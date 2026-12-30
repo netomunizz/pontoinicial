@@ -521,7 +521,7 @@ export function Produtos({ produtos, ...b }: Base & { produtos: Produto[] }) {
         : <button className="btn-claro" onClick={() => setLote(true)}><Percent size={15} /> Mudar preços em lote</button>)}
       {!produtos.length && <p className="text-suave">Nenhum produto ainda.</p>}
       {produtos.length > 3 && <div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-suave" aria-hidden="true" />
-        <input className="campo pl-9" type="search" placeholder="Procurar no cardápio" aria-label="Procurar no cardápio" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>}
+        <input className="campo pl-9" type="search" placeholder="Procurar produto" aria-label="Procurar produto" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>}
       {[...produtos].filter((p) => !busca.trim() || [p.nome, ...p.produto_variacoes.map((v) => v.nome)].some((t) => limparTxt(t).includes(limparTxt(busca.trim()))))
         .sort((x, y) => ordem(x) - ordem(y) || x.nome.localeCompare(y.nome)).map((p) => <CartaoProduto key={p.id} p={p} {...b} abrir={!!busca.trim()} />)}
     </div>
