@@ -8,7 +8,9 @@ import { mudarTema, temaAtual, type Tema } from '../lib/tema';
 import { Abas } from '../components/ui';
 
 export function Perfil() {
-  const { eu, membros, admins, householdId, recarregar, sessao } = useSessao();
+  const { eu, membros, admins, householdId, recarregar, sessao, casal } = useSessao();
+  const [juntos, setJuntos] = useState(casal.juntos ?? '');
+  const [casados, setCasados] = useState(casal.casados ?? '');
   const [tema, setTema] = useState<Tema>(temaAtual);
   const [nome, setNome] = useState(eu?.nome ?? '');
   const [meta, setMeta] = useState(String(eu?.meta_agua_ml ?? 2000));
@@ -34,7 +36,15 @@ export function Perfil() {
     const { error } = await supabase.from('profiles').update({ nome: nome.trim(), meta_agua_ml: m, nascimento: nasc || null, meta_treinos_semana: t, meta_estudo_semana_min: Math.round(h * 60) }).eq('id', sessao!.user.id);
     if (error) return setMsg({ tipo: 'erro', texto: mensagemErro(error) });
     await recarregar();
-    setMsg({ tipo: 'ok', texto: 'Perfil salvo.' });
+    setMsg({ tipo: 'ok', texto: m !== eu?.meta_agua_ml ? 'Perfil salvo. A nova meta de água vale de hoje em diante; os dias anteriores continuam com a antiga.' : 'Perfil salvo.' });
+  }
+
+  async function salvarDatas(e: FormEvent) {
+    e.preventDefault(); setMsg(null);
+    const { error } = await supabase.rpc('salvar_datas_casal', { p_juntos: juntos || null, p_casados: casados || null });
+    if (error) return setMsg({ tipo: 'erro', texto: mensagemErro(error) });
+    await recarregar();
+    setMsg({ tipo: 'ok', texto: 'Datas do casal salvas.' });
   }
 
   async function trocarSenha(e: FormEvent) {
@@ -60,7 +70,8 @@ export function Perfil() {
           <CampoData valor={nasc} mudar={(v) => setNasc(v)} min="1900-01-01" max={new Date().toISOString().slice(0, 10)} />
           <span className="text-xs text-suave">Vira o seu aniversário na agenda do casal e aparece no Início.</span></label>
         <label className="block"><span className="rotulo">Meta diária de água (ml)</span>
-          <input className="campo" inputMode="numeric" value={meta} onChange={(e) => setMeta(e.target.value.replace(/\D/g, ''))} /></label>
+          <input className="campo" inputMode="numeric" value={meta} onChange={(e) => setMeta(e.target.value.replace(/\D/g, ''))} />
+          <span className="text-xs text-suave">Mudou? A nova meta vale de hoje em diante; os dias que passaram ficam com a antiga.</span></label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block"><span className="rotulo">Treinos por semana</span>
             <input className="campo" inputMode="numeric" value={treinos} onChange={(e) => setTreinos(e.target.value.replace(/\D/g, ''))} /></label>
@@ -69,6 +80,18 @@ export function Perfil() {
         </div>
         <p className="text-xs text-suave -mt-1">O Início mostra quanto falta para bater essas metas da semana.</p>
         <button className="btn-primario">Salvar</button>
+      </form>
+
+      <form onSubmit={salvarDatas} className="card space-y-3">
+        <div><h2 className="font-bold text-lg">Nós dois</h2><p className="text-sm text-suave">Os dois podem mudar. Aparece no topo do Início.</p></div>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <label className="block"><span className="rotulo">Juntos desde</span>
+            <CampoData valor={juntos} mudar={(v) => setJuntos(v)} min="1900-01-01" max={new Date().toISOString().slice(0, 10)} /></label>
+          <label className="block"><span className="rotulo">Casados desde</span>
+            <CampoData valor={casados} mudar={(v) => setCasados(v)} min="1900-01-01" max={new Date().toISOString().slice(0, 10)} /></label>
+        </div>
+        <p className="text-xs text-suave -mt-1">Deixe em branco o que não se aplica.</p>
+        <button className="btn-primario">Salvar datas</button>
       </form>
 
       <form onSubmit={trocarSenha} className="card space-y-3">

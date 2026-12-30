@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { entender, type CtxChat, type Pergunta } from './chat';
-import { ehRotina, responderRotina, type DadosRotina } from './rotina';
+import { ehRotina, metaNoDia, responderRotina, type DadosRotina } from './rotina';
 
 const ctx: CtxChat = {
   hoje: '2026-12-22', uid: 'joao',
@@ -55,5 +55,14 @@ describe('respostas', () => {
     const conta = (vencimento: string, x = {}) => ({ id: vencimento, user_id: 'joao', descricao: 'Luz', valor: 100, vencimento, status: 'pendente' as const, categoria_id: null, ...x });
     const r = dizer('o que vence essa semana?', { contas: [conta('2026-12-10'), conta('2026-12-24'), conta('2026-12-26', { variavel: true, valor: 1 }), conta('2026-12-30'), conta('2026-12-23', { status: 'paga' })] });
     expect(r).toContain('2 contas vencem até domingo, somando R$ 100,00'); expect(r).toContain('valor a confirmar'); expect(r).toContain('Atrasadas:\n• 10/12');
+  });
+});
+
+describe('meta de água com histórico', () => {
+  const metas = [{ user_id: 'u1', desde: '1900-01-01', ml: 2000 }, { user_id: 'u1', desde: '2027-02-10', ml: 3000 }];
+  it('dia antes da troca usa a meta antiga; depois, a nova', () => {
+    expect(metaNoDia(metas, 'u1', '2027-02-09', 3000)).toBe(2000);
+    expect(metaNoDia(metas, 'u1', '2027-02-10', 3000)).toBe(3000);
+    expect(metaNoDia([], 'u1', '2027-02-10', 2500)).toBe(2500);
   });
 });

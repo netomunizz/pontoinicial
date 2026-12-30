@@ -58,7 +58,7 @@ export const TEMAS: Tema[] = [
   { chave: 'relatorios', palavras: /\b(relatorio|relatorios|pdf|whatsapp|imprimir|grafico|graficos)\b/,
     texto: 'Na tela Relatórios você escolhe: Resumo geral, Onde mais gastamos, Quanto ganhamos, Item por item, Exercícios e Evolução, por mês, ano ou datas, de você ou dos dois. O resumo sai em PDF e dá para mandar pelo WhatsApp.' },
   { chave: 'datas', palavras: /\b(data especial|datas especiais|aniversario|aniversarios|lembrete|lembretes|agenda|casamento|namoro)\b/,
-    texto: 'Datas especiais (aniversários, casamento, feriados) ficam em Cadastros › Datas especiais. Lembretes se criam no chat: "lembrar de levar o carro na revisão dia 20". No Início aparecem os lembretes dos próximos 20 dias.' },
+    texto: 'Datas especiais (aniversários, casamento, feriados) ficam em Cadastros › Datas especiais. "Juntos desde" e "Casados desde" se configuram em Perfil › Nós dois. Lembretes se criam no chat: "lembrar de levar o carro na revisão dia 20". No Início aparecem os lembretes dos próximos 20 dias.' },
   { chave: 'senha', palavras: /\b(senha|trocar (a )?senha|esqueci)\b/,
     texto: 'Para trocar a senha: Perfil › Alterar senha. Se esquecer, a senha é trocada direto no Supabase, por quem cuida do app.' },
   { chave: 'tema', palavras: /\b(tema|modo escuro|modo claro|escuro|claro|aparencia|cores?)\b/,
@@ -209,7 +209,7 @@ function diasEmTexto(n: number): string {
 const br = (iso: string) => iso.split('-').reverse().join('/');
 
 /** Resposta pronta para a conversa. A agenda só é usada nas perguntas de datas. */
-export function responderConversa(c: Conversa, hoje: string, agenda: ItemAgenda[] = []): string {
+export function responderConversa(c: Conversa, hoje: string, agenda: ItemAgenda[] = [], casal: { juntos: string | null; casados: string | null } = { juntos: null, casados: null }): string {
   if (c.tipo === 'papo') return responderPapo(c.jeito);
   if (c.tipo === 'ajuda') return (TEMAS.find((x) => x.chave === c.tema) ?? TEMAS[0]).texto;
   if (c.tipo === 'hoje') {
@@ -217,14 +217,15 @@ export function responderConversa(c: Conversa, hoje: string, agenda: ItemAgenda[
     return `Hoje é ${dataPorExtenso(hoje)}. ${resta ? `Faltam ${resta} ${resta === 1 ? 'dia' : 'dias'} para o mês acabar.` : 'É o último dia do mês.'}`;
   }
   if (c.tipo === 'juntos') {
-    const desde = juntosDesde(agenda, hoje);
-    if (!desde) return 'Não achei a data de vocês. Cadastre em Cadastros › Datas especiais uma data com "Casamento" ou "Namoro" no nome, que repete todo ano, e eu passo a contar.';
+    const desde = casal.juntos ?? juntosDesde(agenda, hoje);
+    if (!desde) return 'Não achei a data de vocês. Coloque em Perfil › Nós dois ("Juntos desde" e "Casados desde") e eu passo a contar.';
     const [a, m] = desde.split('-').map(Number), [a2, m2, d2] = hoje.split('-').map(Number);
     let meses = (a2 - a) * 12 + m2 - m;
     if (d2 < Number(desde.slice(8))) meses--;
     const dias = diasAte(desde, hoje);
     const pedido = c.unidade === 'meses' ? `São ${meses} meses juntos. ` : c.unidade === 'dias' ? `São ${dias.toLocaleString('pt-BR')} dias juntos. ` : c.unidade === 'anos' ? `São ${Math.floor(meses / 12)} anos juntos. ` : '';
-    return `${pedido}Juntos desde ${br(desde)}: ${tempoEntre(desde, hoje)} (${meses} meses, ${dias.toLocaleString('pt-BR')} dias).`;
+    const casados = casal.casados && casal.casados <= hoje ? ` Casados desde ${br(casal.casados)}: ${tempoEntre(casal.casados, hoje)}.` : '';
+    return `${pedido}Juntos desde ${br(desde)}: ${tempoEntre(desde, hoje)} (${meses} meses, ${dias.toLocaleString('pt-BR')} dias).${casados}`;
   }
   if (c.tipo === 'falta' || c.tipo === 'quando') {
     const alvo = dataDoAlvo(c.alvo, hoje, agenda);

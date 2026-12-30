@@ -27,7 +27,7 @@ describe('conversa: datas', () => {
   it('tempo juntos', () => {
     expect(r('há quanto tempo estamos juntos?')).toBe('Juntos desde 10/05/2020: 6 anos, 7 meses e 13 dias (79 meses, 2.418 dias).');
     expect(r('quantos meses temos juntos')).toMatch(/^São 79 meses juntos\./);
-    expect(responderConversa({ tipo: 'juntos', unidade: null }, hoje, [])).toContain('Datas especiais');
+    expect(responderConversa({ tipo: 'juntos', unidade: null }, hoje, [])).toContain('Perfil');
   });
   it('hoje, quando e próximos', () => {
     expect(r('que dia é hoje?')).toBe('Hoje é quarta-feira, 23 de dezembro de 2026. Faltam 8 dias para o mês acabar.');
@@ -62,5 +62,13 @@ describe('conversa: ajuda', () => {
   it('vendas do mês', () => {
     const q = entender('quanto foi vendido em março?', ctx);
     expect(q.tipo === 'pergunta' && q.p.assunto).toBe('entradas');
+  });
+});
+
+describe('datas do casal do Perfil', () => {
+  it('usa juntos e casados do Perfil', () => {
+    const t = responderConversa({ tipo: 'juntos', unidade: null }, '2026-12-22', [], { juntos: '2020-03-10', casados: '2023-08-05' });
+    expect(t).toContain('Juntos desde 10/03/2020');
+    expect(t).toContain('Casados desde 05/08/2023');
   });
 });

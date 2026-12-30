@@ -44,7 +44,7 @@ const EXEMPLOS = [
 let seq = 1;
 
 export function Assistente({ fechar }: { fechar: () => void }) {
-  const { sessao, membros } = useSessao();
+  const { sessao, membros, casal } = useSessao();
   const uid = sessao!.user.id;
   const [contas, setContas] = useState<Saldo[]>([]);
   const [cartoes, setCartoes] = useState<Limite[]>([]);
@@ -122,7 +122,7 @@ export function Assistente({ fechar }: { fechar: () => void }) {
         const r = await supabase.from('agenda').select('titulo,dia,tipo,repete_anual,compartilhado,feito_em').order('dia');
         agenda = r.data ?? []; erro = r.error;
       }
-      const resposta = erro ? `Não consegui buscar a agenda: ${mensagemErro(erro)}` : responderConversa(it.c, isoLocal(), agenda);
+      const resposta = erro ? `Não consegui buscar a agenda: ${mensagemErro(erro)}` : responderConversa(it.c, isoLocal(), agenda, casal);
       setMsgs((m) => [...m, { id: seq++, de: 'app', texto: resposta }]);
       return;
     }
@@ -357,7 +357,10 @@ async function buscarRotina(q: Pergunta): Promise<{ dados: Partial<DadosRotina>;
       return { dados: { checkins: [...cs, ...(q.assunto === 'treinos' ? extras : [])] }, erro: c.error ?? w.error };
     }
     case 'estudos': { const r = await supabase.from('study_sessions').select('user_id,dia,minutos').gte('dia', q.de).lte('dia', q.ate).not('minutos', 'is', null); return { dados: { estudos: r.data ?? [] }, erro: r.error }; }
-    case 'agua': { const r = await supabase.from('water_logs').select('user_id,dia,ml').gte('dia', q.de).lte('dia', q.ate); return { dados: { agua: r.data ?? [] }, erro: r.error }; }
+    case 'agua': {
+      const [r, m] = await Promise.all([supabase.from('water_logs').select('user_id,dia,ml').gte('dia', q.de).lte('dia', q.ate), supabase.from('metas_agua').select('user_id,desde,ml')]);
+      return { dados: { agua: r.data ?? [], metasAgua: m.data ?? [] }, erro: r.error };
+    }
     case 'peso': { const r = await supabase.from('body_metrics').select('user_id,dia,peso_kg').lte('dia', q.ate).order('dia'); return { dados: { pesos: r.data ?? [] }, erro: r.error }; }
     case 'saldo': { const r = await supabase.from('saldos').select('*').order('nome'); return { dados: { saldos: r.data ?? [] }, erro: r.error }; }
     case 'cartoes': { const r = await supabase.from('limites').select('nome,utilizado').order('nome'); return { dados: { cartoes: r.data ?? [] }, erro: r.error }; }

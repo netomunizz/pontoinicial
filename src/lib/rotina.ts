@@ -10,6 +10,8 @@ export interface DadosRotina {
   hoje: string; uid: string; membros: Perfil[];
   checkins?: Pick<Checkin, 'user_id' | 'dia' | 'treino' | 'treino_tipo' | 'treino_kcal' | 'cardio' | 'cardios' | 'dieta_kcal'>[];
   agua?: Pick<Agua, 'user_id' | 'dia' | 'ml'>[];
+  /** histórico da meta de água: cada troca vale a partir de 'desde' */
+  metasAgua?: { user_id: string; desde: string; ml: number }[];
   estudos?: { user_id: string; dia: string; minutos: number | null }[];
   pesos?: { user_id: string; dia: string; peso_kg: number | string }[];
   saldos?: Saldo[];
@@ -89,7 +91,7 @@ export function responderRotina(q: Pergunta & { assunto: AssuntoRotina }, d: Dad
       for (const a of d.agua ?? []) if (a.user_id === m.id && dentro(a)) porDia.set(a.dia, (porDia.get(a.dia) ?? 0) + a.ml);
       const total = [...porDia.values()].reduce((t, n) => t + n, 0);
       if (q.de === q.ate) return `• ${nome(m)}: ${num(total / 1000, 2)} L de ${num(m.meta_agua_ml / 1000, 2)} L.`;
-      const bateu = [...porDia.values()].filter((n) => n >= m.meta_agua_ml).length;
+      const bateu = [...porDia.entries()].filter(([dia, n]) => n >= metaNoDia(d.metasAgua ?? [], m.id, dia, m.meta_agua_ml)).length;
       const corridos = diasEntre(q.de, q.ate < d.hoje ? q.ate : d.hoje).length;
       return `• ${nome(m)}: ${num(total / 1000)} L. Bateu a meta em ${bateu} de ${plural(corridos, 'dia', 'dias')}.`;
     }
@@ -102,4 +104,9 @@ export function responderRotina(q: Pergunta & { assunto: AssuntoRotina }, d: Dad
     const meta = m.peso_meta ? Math.abs(Number(u.peso_kg) - Number(m.peso_meta)) : null;
     return `• ${nome(m)}: ${num(Number(u.peso_kg))} kg em ${br(u.dia)}${antes !== u && Math.abs(dif) >= 0.05 ? `, ${num(Math.abs(dif))} kg ${dif < 0 ? 'a menos' : 'a mais'} que em ${br(antes.dia)}` : ''}.${meta === null ? '' : meta < 0.05 ? ' Está na meta!' : ` Faltam ${num(meta)} kg para a meta.`}`;
   }).join('\n')}`;
+}
+
+/** A meta de água que valia naquele dia (a nova meta não muda os dias que passaram). */
+export function metaNoDia(metas: { user_id: string; desde: string; ml: number }[], pessoa: string, dia: string, atual: number): number {
+  return metas.filter((x) => x.user_id === pessoa && x.desde <= dia).sort((a, b) => b.desde.localeCompare(a.desde))[0]?.ml ?? atual;
 }

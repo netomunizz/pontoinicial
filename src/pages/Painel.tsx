@@ -45,7 +45,7 @@ function saudacao() {
 }
 
 export function Painel() {
-  const { membros, sessao, eu } = useSessao();
+  const { membros, sessao, eu, casal } = useSessao();
   const uid = sessao!.user.id;
   const [visao, setVisao] = useState<'casal' | string>(uid);
   const [todos, setTodos] = useState(false);
@@ -195,7 +195,8 @@ export function Painel() {
 
   // o que é só meu, para o ritual e as percepções
   const par = membros.find((m) => m.id !== uid);
-  const juntos = juntosDesde(agenda, hoje);
+  const juntos = casal.juntos ?? casal.casados ?? juntosDesde(agenda, hoje);
+  const casados = casal.casados && casal.casados <= hoje ? casal.casados : null;
   const nomeCurto = (n: string) => n.split(' ')[0];
   const meuDia = checkins.find((c) => c.user_id === uid && c.dia === hoje) ?? null;
   const minhaAgua = agua.filter((x) => x.user_id === uid && x.dia === hoje).reduce((t, x) => t + x.ml, 0);
@@ -211,7 +212,7 @@ export function Painel() {
       <header>
         <h1 className="text-3xl md:text-4xl leading-tight">{saudacao()}, {nomeCurto(eu?.nome ?? '')}.</h1>
         <p className="text-suave first-letter:uppercase mt-0.5">{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-        {juntos && <p className="mt-1 flex items-start gap-1.5 text-sm text-suave"><Heart size={15} className="mt-0.5 shrink-0 text-par" /> <span>{juntos === hoje ? 'O primeiro dia de vocês' : <>Juntos há <b className="text-tinta font-semibold">{tempoEntre(juntos, hoje)}</b></>}</span></p>}
+        {juntos && <p className="mt-1 flex items-start gap-1.5 text-sm text-suave"><Heart size={15} className="mt-0.5 shrink-0 text-par" /> <span>{juntos === hoje ? 'O primeiro dia de vocês' : <>Juntos há <b className="text-tinta font-semibold">{tempoEntre(juntos, hoje)}</b></>}{casados && <> · {casados === hoje ? 'casaram hoje' : <>casados há <b className="text-tinta font-semibold">{tempoEntre(casados, hoje)}</b></>}</>}</span></p>}
       </header>
 
       {estado === 'carregando' && <Esqueleto />}
