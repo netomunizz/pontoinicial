@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Baby, Cake, CalendarHeart, Check, Copy, MessageCircle, Users, Pencil, Phone, Plus, Trash2, Undo2 } from 'lucide-react';
+import { Baby, BriefcaseBusiness, Cake, CalendarHeart, Check, ChartColumn, Copy, MessageCircle, Pencil, Phone, Plus, Trash2, Undo2 } from 'lucide-react';
 import { CampoData } from '../components/CampoData';
 import { Abas, Marcar, dataCurta } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import { mensagemErro, useSessao } from '../lib/sessao';
 import { CAMPOS_CATEGORIA, type Categoria } from '../lib/categorias';
+import { brl } from '../lib/dinheiro';
+import { pagamento } from '../lib/vendas';
 import type { Cliente, Venda } from '../lib/vendas';
 import { Clientes, Negocios, Pedidos, Produtos, type Negocio, type Produto, type TarefaCliente } from '../components/Vendas';
 import { isoLocal } from '../lib/datas';
@@ -12,7 +14,7 @@ import { NOMES_MES, useAoMudar } from '../lib/eventos';
 import { contato, emQuantos, jaFalei, mensagem, naHora, nascimento, quanto, soNumeros, telefoneBr, vezes, type DataCliente, type Tarefa } from '../lib/empreender';
 
 type Rodar = (fn: () => PromiseLike<{ error: unknown }>, ok?: string) => Promise<boolean>;
-type Aba = 'pedidos' | 'clientes' | 'produtos' | 'datas' | 'tarefas' | 'negocio';
+type Aba = 'pedidos' | 'clientes' | 'produtos' | 'lembretes' | 'negocio';
 const ICONES = { aniversario: Cake, bebe: Baby, outra: CalendarHeart };
 
 export function Empreender() {
@@ -79,17 +81,33 @@ export function Empreender() {
 
   return (
     <div className="space-y-5">
-      <header>
-        <h1 className="text-3xl">Empreender</h1>
-        <p className="mt-1 flex items-center gap-1.5 text-sm text-suave"><Users size={14} className="shrink-0" /> Vocês dois veem e editam. Cada coisa tem dono.</p>
-      </header>
-      {membros.length > 1 && <Abas itens={[...membros.map((m) => [m.id, m.id === uid ? 'Meu' : m.nome.split(' ')[0]] as const), ['juntos', 'Os dois'] as const]} atual={ver} mudar={setVer} />}
-      <Abas itens={[['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['produtos', 'Produtos'], ['datas', 'Datas'], ['tarefas', 'Tarefas'], ['negocio', 'Negócio']] as const} atual={aba} mudar={(a) => { setAba(a); setMsg(null); }} />
+      <header><h1 className="text-3xl">Empreender</h1></header>
+      <div className="grid grid-cols-2 gap-2 max-w-2xl">
+        {membros.map((m) => {
+          const n = negocios.find((x) => x.dono_id === m.id);
+          const vs = vendas.filter((v) => v.dono_id === m.id);
+          const abertos = vs.filter((v) => v.status !== 'entregue').length, receber = vs.filter((v) => !v.recebido_em).reduce((t, v) => t + pagamento(v).produto, 0);
+          const sel = ver === m.id;
+          return (
+            <button key={m.id} type="button" aria-pressed={sel} onClick={() => { setVer(m.id); if (aba === 'negocio' && ver === 'juntos') setAba('pedidos'); setMsg(null); }}
+              className={`card p-3 text-left transition-colors ${sel ? 'border-destaque bg-destaque/10' : 'hover:border-white/20'}`}>
+              <BriefcaseBusiness size={18} className={sel ? 'text-destaque-forte' : 'text-suave'} />
+              <span className="mt-1 block font-bold break-words leading-snug">{n?.nome ?? `Negócio de ${m.nome.split(' ')[0]}`}</span>
+              <span className="block text-xs text-suave">{m.id === uid ? 'Seu' : m.nome.split(' ')[0]}{pronto && ` · ${abertos} em aberto`}{pronto && receber > 0 && ` · ${brl(receber)} a receber`}</span>
+            </button>
+          );
+        })}
+      </div>
+      {membros.length > 1 && <button type="button" onClick={() => { setVer(ver === 'juntos' ? uid : 'juntos'); setMsg(null); }} className={`inline-flex items-center gap-1.5 text-sm ${ver === 'juntos' ? 'text-destaque-forte' : 'text-suave hover:text-tinta'}`}>
+        <ChartColumn size={15} /> {ver === 'juntos' ? 'Voltar para um negócio' : 'Ver os dois juntos (resumo)'}</button>}
+      {ver !== 'juntos' && <Abas itens={[['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['produtos', 'Cardápio'], ['lembretes', 'Lembretes'], ['negocio', 'Resumo']] as const} atual={aba} mudar={(a) => { setAba(a); setMsg(null); }} />}
       {msg && <p role={msg.erro ? 'alert' : 'status'} className={`text-sm ${msg.erro ? 'text-red-400' : 'text-emerald-400'}`}>{msg.texto}</p>}
       {!pronto && !msg && <p className="text-suave">Carregando…</p>}
 
-      {pronto && aba === 'datas' && (
+      {pronto && ver !== 'juntos' && aba === 'lembretes' && <Tarefas itens={tarefas} hoje={hoje} rodar={rodar} dono={dono ?? uid} />}
+      {pronto && ver !== 'juntos' && aba === 'lembretes' && (
         <div className="space-y-5">
+          <h2 className="font-bold text-lg pt-2">Datas de clientes</h2>
           {nova ? <FormData hoje={hoje} rodar={rodar} fechar={() => setNova(false)} dono={dono ?? uid} /> : <button className="btn-primario" onClick={() => { setNova(true); setEditando(null); }}><Plus size={16} /> Nova pessoa ou data</button>}
           {datas.length > 5 && <input className="campo max-w-xl" type="search" placeholder="Procurar por nome, parente ou número" aria-label="Procurar" value={busca} onChange={(e) => setBusca(e.target.value)} />}
           {!datas.length && !nova && <p className="card text-suave max-w-xl">Guarde aqui o aniversário dos clientes, o mesversário dos bebês e quem comprou. Perto do dia, aparece nos Lembretes do Início.</p>}
@@ -109,12 +127,11 @@ export function Empreender() {
           ))}
         </div>
       )}
-      {pronto && aba === 'tarefas' && <Tarefas itens={tarefas} hoje={hoje} rodar={rodar} dono={dono ?? uid} />}
-      {pronto && aba === 'pedidos' && <Pedidos {...base} vendas={doDono(vendas)} clientes={clientes} produtos={produtos} contas={contas} />}
-      {pronto && aba === 'clientes' && <Clientes {...base} clientes={doDono(clientes)} vendas={vendas} tarefas={tarefasTodas} datas={datasTodas as never}
+      {pronto && ver !== 'juntos' && aba === 'pedidos' && <Pedidos {...base} vendas={doDono(vendas)} clientes={clientes} produtos={produtos} contas={contas} negocios={negocios} />}
+      {pronto && ver !== 'juntos' && aba === 'clientes' && <Clientes {...base} clientes={doDono(clientes)} vendas={vendas} tarefas={tarefasTodas} datas={datasTodas as never}
         novaData={(c, fechar, item) => <FormData hoje={hoje} rodar={rodar} fechar={fechar} dono={c.dono_id} cliente={c} item={item} />} />}
-      {pronto && aba === 'produtos' && <Produtos {...base} produtos={doDono(produtos)} />}
-      {pronto && aba === 'negocio' && <Negocios {...base} negocios={negocios} vendas={doDono(vendas)} clientes={clientes} cats={cats} />}
+      {pronto && ver !== 'juntos' && aba === 'produtos' && <Produtos {...base} produtos={doDono(produtos)} />}
+      {pronto && (ver === 'juntos' || aba === 'negocio') && <Negocios {...base} negocios={negocios} vendas={doDono(vendas)} clientes={clientes} cats={cats} contas={contas} />}
     </div>
   );
 }

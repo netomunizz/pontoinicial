@@ -12,13 +12,14 @@ import { Abas, Marcar, dataCurta } from './ui';
 
 export type Rodar = (fn: () => PromiseLike<{ error: unknown }>, ok?: string) => Promise<boolean>;
 export interface Produto { id: string; dono_id: string; nome: string; tipo: 'produto' | 'servico' | 'adicional'; ativo: boolean; pede_adicionais: boolean; valor_livre: boolean; produto_variacoes: { id: string; nome: string; valor: number | string }[] }
-export interface Negocio { id: string; dono_id: string; nome: string; categoria_entrada: string | null; categoria_gasto: string | null; categoria_taxa: string | null; categoria_motoboy: string | null }
+export interface Negocio { id: string; dono_id: string; nome: string; categoria_entrada: string | null; categoria_gasto: string | null; categoria_taxa: string | null; categoria_motoboy: string | null; conta_padrao: string | null }
 export interface TarefaCliente { id: string; titulo: string; dia: string | null; feito_em: string | null; dono_id: string | null; cliente_id: string | null }
 export type DataDoCliente = DataCliente & { cliente_id: string | null; dono_id: string | null };
 interface Base { uid: string; membros: { id: string; nome: string }[]; dono: string | null; hoje: string; rodar: Rodar; nomeDe: (id: string) => string; verDono: (id: string) => void }
 
 const FORMAS = [['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['cartao', 'Cartão'], ['transferencia', 'Transferência'], ['outro', 'Outro']] as const;
 const primeiro = (n: string) => n.split(' ')[0];
+const limparTxt = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const valorTxt = (v: number | string) => paraDecimal(centavos(v)).replace('.', ',');
 
 function EscolheDono({ membros, valor, mudar }: { membros: Base['membros']; valor: string; mudar: (v: string) => void }) {
@@ -29,77 +30,91 @@ function EscolheDono({ membros, valor, mudar }: { membros: Base['membros']; valo
 }
 
 // ---- Pedidos
-export function Pedidos({ vendas, clientes, produtos, contas, ...b }: Base & { vendas: Venda[]; clientes: Cliente[]; produtos: Produto[]; contas: { conta_id: string; nome: string }[] }) {
+export function Pedidos({ vendas, clientes, produtos, contas, negocios, ...b }: Base & { vendas: Venda[]; clientes: Cliente[]; produtos: Produto[]; contas: { conta_id: string; nome: string }[]; negocios: Negocio[] }) {
   const [filtro, setFiltro] = useState<'abertos' | 'receber' | 'todos'>('abertos');
   const [novo, setNovo] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
+  const [aberto, setAberto] = useState<string | null>(null);
+  const conta = (dono: string) => negocios.find((n) => n.dono_id === dono)?.conta_padrao ?? null;
+  const conta1 = (f: typeof filtro) => vendas.filter((v) => f === 'todos' || (f === 'abertos' ? v.status !== 'entregue' : !v.recebido_em)).length;
   const lista = vendas.filter((v) => filtro === 'todos' || (filtro === 'abertos' ? v.status !== 'entregue' : !v.recebido_em))
-    .sort((a, c) => (a.entrega ?? a.dia).localeCompare(c.entrega ?? c.dia));
+    .sort((a, c) => (filtro === 'todos' ? (c.entrega ?? c.dia).localeCompare(a.entrega ?? a.dia) : (a.entrega ?? a.dia).localeCompare(c.entrega ?? c.dia)));
   return (
     <div className="space-y-4">
       {novo ? <FormVenda {...b} clientes={clientes} produtos={produtos} fechar={() => setNovo(false)} />
         : <button className="btn-primario" onClick={() => { setNovo(true); setEditando(null); }}><Plus size={16} /> Novo pedido</button>}
-      <Abas itens={[['abertos', 'Para fazer e entregar'], ['receber', 'A receber'], ['todos', 'Todos']] as const} atual={filtro} mudar={setFiltro} />
-      {!lista.length && <p className="card text-suave max-w-xl">{vendas.length ? 'Nada aqui.' : 'Nenhum pedido ainda. Toque em "Novo pedido": escolha o cliente, os produtos, a entrega, e depois marque Fazendo, Pronto e Entregue.'}</p>}
-      <ul className="grid lg:grid-cols-2 gap-3 items-start">
+      <Abas itens={[['abertos', `Em aberto (${conta1('abertos')})`], ['receber', `A receber (${conta1('receber')})`], ['todos', 'Todos']] as const} atual={filtro} mudar={setFiltro} />
+      {!lista.length && <p className="card text-suave max-w-xl">{vendas.length ? 'Nada aqui.' : 'Nenhum pedido ainda. Toque em "Novo pedido", escolha o cliente e os produtos. Depois é só ir tocando no próximo passo.'}</p>}
+      <ul className="grid lg:grid-cols-2 gap-2 items-start">
         {lista.map((v) => <li key={v.id} className="min-w-0">{editando === v.id
           ? <FormVenda {...b} venda={v} clientes={clientes} produtos={produtos} fechar={() => setEditando(null)} />
-          : <CartaoVenda {...b} v={v} cliente={clientes.find((c) => c.id === v.cliente_id)} contas={contas} editar={() => { setEditando(v.id); setNovo(false); }} />}</li>)}
+          : <CartaoVenda {...b} v={v} cliente={clientes.find((c) => c.id === v.cliente_id)} contas={contas} contaPadrao={conta(v.dono_id)}
+              aberto={aberto === v.id} alternar={() => setAberto(aberto === v.id ? null : v.id)} editar={() => { setEditando(v.id); setNovo(false); }} />}</li>)}
       </ul>
     </div>
   );
 }
 
-function CartaoVenda({ v, cliente, contas, editar, hoje, rodar, nomeDe, membros }: Base & { v: Venda; cliente?: Cliente; contas: { conta_id: string; nome: string }[]; editar: () => void }) {
+function CartaoVenda({ v, cliente, contas, contaPadrao, aberto, alternar, editar, hoje, rodar, nomeDe, membros, dono }: Base & { v: Venda; cliente?: Cliente; contas: { conta_id: string; nome: string }[]; contaPadrao: string | null; aberto: boolean; alternar: () => void; editar: () => void }) {
   const [receber, setReceber] = useState(false);
   const [entrega, setEntrega] = useState<null | 'pronto' | 'entregue' | 'mudar'>(null);
   const p = pagamento(v), prox = proximoStatus(v.status);
   const avancar = (s: string) => rodar(async () => await supabase.from('vendas').update({ status: s, ...(s === 'entregue' ? { entregue_em: hoje } : {}) }).eq('id', v.id));
   const atrasada = v.status !== 'entregue' && !!v.entrega && v.entrega < hoje;
+  const itens = (v.venda_itens ?? []).map((i) => `${i.qtd > 1 ? `${i.qtd}× ` : ''}${i.nome}`).join(', ');
+  const status = rotuloStatus({ status: v.status, entrega_tipo: v.entrega_tipo });
   return (
-    <article className={`card p-4 space-y-3 ${atrasada ? 'border-red-400/50' : ''}`}>
-      <div className="flex items-start gap-3">
-        <span className="grid place-items-center size-10 shrink-0 rounded-full bg-destaque-suave text-apoio">{v.entrega_tipo === 'delivery' ? <Truck size={19} /> : v.entrega_tipo === 'retirada' ? <Store size={19} /> : <CircleHelp size={19} />}</span>
-        <div className="flex-1 min-w-0">
-          <p className="font-bold break-words leading-snug">{cliente?.nome ?? 'Sem cliente'}{membros.length > 1 && <span className="text-xs font-normal text-suave"> · de {primeiro(nomeDe(v.dono_id))}</span>}</p>
-          <p className="text-sm break-words">{(v.venda_itens ?? []).map((i) => `${i.qtd > 1 ? `${i.qtd}× ` : ''}${i.nome}`).join(', ')}{v.descricao && <span className="text-suave"> · {v.descricao}</span>}</p>
-          <p className={`text-xs ${atrasada ? 'text-red-400' : 'text-suave'}`}>
-            {v.entrega_tipo === 'delivery' ? 'Delivery' : v.entrega_tipo === 'retirada' ? 'Retirada' : 'Entrega a definir'}{v.entrega && ` · ${dataCurta(v.entrega)}`}{atrasada && ' (atrasado)'}
-            {p.taxa > 0 && ` · entrega ${brl(p.taxa)} ${p.junto ? 'paga junto' : 'paga ao motoboy'}`}</p>
-        </div>
-        {!v.recebido_em && <>
-          <button className="p-1 text-suave hover:text-tinta" aria-label="Editar pedido" onClick={editar}><Pencil size={16} /></button>
-          <button className="p-1 text-suave hover:text-red-400" aria-label="Apagar pedido" onClick={() => confirm('Apagar este pedido?') && void rodar(async () => await supabase.from('vendas').delete().eq('id', v.id), 'Pedido apagado.')}><Trash2 size={16} /></button></>}
-      </div>
-      <ol className="flex flex-wrap gap-1.5 text-xs" aria-label="Andamento">
-        {STATUS.map((s, i) => { const feito = STATUS.findIndex((x) => x.k === v.status) >= i; return <li key={s.k} className={`rounded-full px-2.5 py-1 ${feito ? 'bg-destaque text-sobre' : 'bg-vazio text-suave'}`}>{s.k === 'entregue' ? rotuloStatus({ status: 'entregue', entrega_tipo: v.entrega_tipo }) : s.rotulo}</li>; })}
-      </ol>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-3">
-        <div className="text-sm">
-          <p><b className="tabular-nums">{brl(p.clientePaga)}</b> {p.junto && <span className="text-suave">({brl(p.produto)} + entrega {brl(p.taxa)})</span>}</p>
-          <p className={`text-xs ${v.recebido_em ? 'text-emerald-400' : 'text-amber-300'}`}>{v.recebido_em ? `Recebido ${dataCurta(v.recebido_em)}${v.forma ? ` (${FORMAS.find((f) => f[0] === v.forma)?.[1]})` : ''}` : 'A receber'}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {prox && <button className="btn-claro" onClick={() => (prox === 'pronto' || (prox === 'entregue' && v.entrega_tipo === 'definir')) && !v.recebido_em ? setEntrega(prox) : void avancar(prox)}>
+    <article className={`card p-0 overflow-hidden ${atrasada ? 'border-red-400/50' : ''}`}>
+      <button type="button" className="w-full flex items-center gap-3 p-3 text-left" aria-expanded={aberto} onClick={alternar}>
+        <span className="grid place-items-center size-9 shrink-0 rounded-full bg-destaque-suave text-apoio">{v.entrega_tipo === 'delivery' ? <Truck size={17} /> : v.entrega_tipo === 'retirada' ? <Store size={17} /> : <CircleHelp size={17} />}</span>
+        <span className="flex-1 min-w-0">
+          <span className="block font-semibold break-words leading-snug">{cliente?.nome ?? 'Sem cliente'}{!dono && membros.length > 1 && <span className="text-xs font-normal text-suave"> · de {primeiro(nomeDe(v.dono_id))}</span>}</span>
+          <span className={`block text-sm text-suave ${aberto ? 'break-words' : 'truncate'}`}>{itens}</span>
+          <span className={`block text-xs ${atrasada ? 'text-red-400' : 'text-suave'}`}>{status}{v.entrega && ` · ${dataCurta(v.entrega)}`}{atrasada && ' (atrasado)'}</span>
+        </span>
+        <span className="text-right shrink-0">
+          <span className="block font-bold tabular-nums">{brl(p.clientePaga)}</span>
+          <span className={`block text-xs ${v.recebido_em ? 'text-emerald-400' : 'text-amber-300'}`}>{v.recebido_em ? 'recebido' : 'a receber'}</span>
+        </span>
+      </button>
+      {(prox || !v.recebido_em) && !entrega && !receber && (
+        <div className="flex flex-wrap gap-2 px-3 pb-3">
+          {prox && <button className="btn-claro flex-1" onClick={() => (prox === 'pronto' || (prox === 'entregue' && v.entrega_tipo === 'definir')) && !v.recebido_em ? setEntrega(prox) : void avancar(prox)}>
             <Check size={16} /> {prox === 'entregue' ? rotuloStatus({ status: 'entregue', entrega_tipo: v.entrega_tipo }) : STATUS.find((s) => s.k === prox)!.rotulo}</button>}
-          {v.status !== 'lancado' && <button className="p-2 text-suave hover:text-tinta" aria-label="Voltar um passo" title="Voltar um passo"
-            onClick={() => void rodar(async () => await supabase.from('vendas').update({ status: STATUS[STATUS.findIndex((s) => s.k === v.status) - 1].k, entregue_em: null }).eq('id', v.id))}><Undo2 size={15} /></button>}
-          {v.recebido_em ? <button className="btn-claro" onClick={() => confirm('Desfazer o recebimento? A entrada sai de Finanças.') && void rodar(async () => await supabase.rpc('desfazer_recebimento', { p_venda: v.id }), 'Recebimento desfeito.')}>Desfazer recebimento</button>
-            : !receber && <button className="btn-primario" onClick={() => setReceber(true)}>Receber</button>}
-          {!v.recebido_em && v.status !== 'lancado' && v.status !== 'fazendo' && !entrega && <button className="text-sm text-suave hover:text-tinta underline-offset-2 hover:underline" onClick={() => setEntrega('mudar')}>Mudar entrega</button>}
+          {!v.recebido_em && <button className="btn-primario flex-1" onClick={() => setReceber(true)}>Receber</button>}
         </div>
-      </div>
-      {entrega && <EscolherEntrega v={v} rodar={rodar} fechar={() => setEntrega(null)} depois={entrega === 'mudar' ? undefined : () => avancar(entrega)} />}
-      {receber && <Receber v={v} contas={contas} hoje={hoje} rodar={rodar} fechar={() => setReceber(false)} />}
+      )}
+      {entrega && <div className="px-3 pb-3"><EscolherEntrega v={v} rodar={rodar} fechar={() => setEntrega(null)} depois={entrega === 'mudar' ? undefined : () => avancar(entrega)} /></div>}
+      {receber && <div className="px-3 pb-3"><Receber v={v} contas={contas} contaPadrao={contaPadrao} hoje={hoje} rodar={rodar} fechar={() => setReceber(false)} /></div>}
+      {aberto && (
+        <div className="space-y-3 border-t border-white/8 p-3 text-sm">
+          {v.descricao && <p className="break-words">{v.descricao}</p>}
+          <ol className="flex flex-wrap gap-1.5 text-xs" aria-label="Andamento">
+            {STATUS.map((s, i) => { const feito = STATUS.findIndex((x) => x.k === v.status) >= i; return <li key={s.k} className={`rounded-full px-2.5 py-1 ${feito ? 'bg-destaque text-sobre' : 'bg-vazio text-suave'}`}>{s.k === 'entregue' ? rotuloStatus({ status: 'entregue', entrega_tipo: v.entrega_tipo }) : s.rotulo}</li>; })}
+          </ol>
+          <p className="text-suave">{v.entrega_tipo === 'delivery' ? `Delivery${p.taxa ? ` · entrega ${brl(p.taxa)} ${p.junto ? 'paga junto' : 'paga ao motoboy'}` : ''}` : v.entrega_tipo === 'retirada' ? 'Cliente retira' : 'Entrega a definir'}
+            {p.junto && ` · pedido ${brl(p.produto)} + entrega ${brl(p.taxa)}`}</p>
+          {v.recebido_em && <p className="text-emerald-400">Recebido {dataCurta(v.recebido_em)}{v.forma ? ` (${FORMAS.find((f) => f[0] === v.forma)?.[1]})` : ''}</p>}
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {!v.recebido_em && <button className="inline-flex items-center gap-1 text-suave hover:text-tinta" onClick={editar}><Pencil size={14} /> Editar</button>}
+            {!v.recebido_em && v.status !== 'lancado' && v.status !== 'fazendo' && <button className="inline-flex items-center gap-1 text-suave hover:text-tinta" onClick={() => setEntrega('mudar')}><Truck size={14} /> Mudar entrega</button>}
+            {v.status !== 'lancado' && <button className="inline-flex items-center gap-1 text-suave hover:text-tinta"
+              onClick={() => void rodar(async () => await supabase.from('vendas').update({ status: STATUS[STATUS.findIndex((s) => s.k === v.status) - 1].k, entregue_em: null }).eq('id', v.id))}><Undo2 size={14} /> Voltar um passo</button>}
+            {v.recebido_em && <button className="inline-flex items-center gap-1 text-suave hover:text-tinta" onClick={() => confirm('Desfazer o recebimento? A entrada sai de Finanças.') && void rodar(async () => await supabase.rpc('desfazer_recebimento', { p_venda: v.id }), 'Recebimento desfeito.')}><Undo2 size={14} /> Desfazer recebimento</button>}
+            {!v.recebido_em && <button className="inline-flex items-center gap-1 text-suave hover:text-red-400" onClick={() => confirm('Apagar este pedido?') && void rodar(async () => await supabase.from('vendas').delete().eq('id', v.id), 'Pedido apagado.')}><Trash2 size={14} /> Apagar</button>}
+          </div>
+        </div>
+      )}
     </article>
   );
 }
 
-function Receber({ v, contas, hoje, rodar, fechar }: { v: Venda; contas: { conta_id: string; nome: string }[]; hoje: string; rodar: Rodar; fechar: () => void }) {
+function Receber({ v, contas, contaPadrao, hoje, rodar, fechar }: { v: Venda; contas: { conta_id: string; nome: string }[]; contaPadrao: string | null; hoje: string; rodar: Rodar; fechar: () => void }) {
+  const inicial = contas.find((c) => c.conta_id === contaPadrao)?.conta_id ?? contas[0]?.conta_id ?? '';
   const p = pagamento(v);
   const [forma, setForma] = useState<string>('pix');
-  const [conta, setConta] = useState(contas[0]?.conta_id ?? '');
-  const [contaMoto, setContaMoto] = useState(contas[0]?.conta_id ?? '');
+  const [conta, setConta] = useState(inicial);
+  const [contaMoto, setContaMoto] = useState(inicial);
   const [dia, setDia] = useState(hoje);
   async function ok(e: FormEvent) {
     e.preventDefault();
@@ -157,8 +172,6 @@ function FormVenda({ venda, clientes, produtos, fechar, uid, membros, dono, hoje
   const [cliente, setCliente] = useState(venda?.cliente_id ?? '');
   const [novoCliente, setNovoCliente] = useState('');
   const [buscaCli, setBuscaCli] = useState('');
-  const [montando, setMontando] = useState<{ p: Produto; nome: string; valor: Centavos } | null>(null);
-  const [livreDe, setLivreDe] = useState<Produto | null>(null);
   const [itens, setItens] = useState<Item[]>(venda?.venda_itens?.map((i) => ({ ...i })) ?? []);
   const [livre, setLivre] = useState({ nome: '', valor: '' });
   const [acr, setAcr] = useState(venda ? valorTxt(venda.acrescimo) : '');
@@ -205,7 +218,7 @@ function FormVenda({ venda, clientes, produtos, fechar, uid, membros, dono, hoje
     <form onSubmit={salvar} className="card space-y-3 max-w-xl">
       <h2 className="font-bold text-lg">{venda ? 'Editar pedido' : 'Novo pedido'}</h2>
       <div className="grid sm:grid-cols-2 gap-3">
-        {membros.length > 1 && <EscolheDono membros={membros} valor={quem} mudar={(v) => { setQuem(v); setItens([]); }} />}
+        {membros.length > 1 && !dono && <EscolheDono membros={membros} valor={quem} mudar={(v) => { setQuem(v); setItens([]); }} />}
       </div>
       <div className="space-y-1.5">
         <span className="rotulo">Cliente</span>
@@ -236,12 +249,7 @@ function FormVenda({ venda, clientes, produtos, fechar, uid, membros, dono, hoje
             <button type="button" className="p-1 text-suave hover:text-red-400" aria-label={`Tirar ${i.nome}`} onClick={() => setItens((l) => l.filter((_, j) => j !== k))}><X size={15} /></button>
           </div>
         ))}
-        {dele.length > 0 && <Catalogo produtos={dele} adicionar={(l) => l.forEach((x) => add(x.nome, x.valor, x.produto_id, x.qtd))}
-          livre={(pr) => { setLivreDe(pr); setMontando(null); }}
-          montar={(pr, va) => { setLivreDe(null); setMontando({ p: pr, nome: `${pr.nome} ${va.nome.split(' (')[0]}`, valor: centavos(va.valor) }); }}
-          temAdicionais={adicionais.length > 0} />}
-        {livreDe && <ValorLivre p={livreDe} fechar={() => setLivreDe(null)} adicionar={(nome, valor) => { add(nome, valor, livreDe.id); setLivreDe(null); }} />}
-        {montando && <Montar m={montando} adicionais={adicionais} fechar={() => setMontando(null)} adicionar={(nome, valor) => { add(nome, valor, montando.p.id); setMontando(null); }} />}
+        {dele.length > 0 && <Catalogo produtos={dele} adicionais={adicionais} adicionar={(l) => l.forEach((x) => add(x.nome, x.valor, x.produto_id, x.qtd))} />}
         <div className="flex gap-2">
           <input className="campo flex-1" placeholder="Outro item" value={livre.nome} onChange={(e) => setLivre({ ...livre, nome: e.target.value })} maxLength={120} />
           <input className="campo w-28" inputMode="decimal" placeholder="Valor" value={livre.valor} onChange={(e) => setLivre({ ...livre, valor: e.target.value })} />
@@ -264,9 +272,16 @@ function FormVenda({ venda, clientes, produtos, fechar, uid, membros, dono, hoje
 }
 
 /** catálogo com busca: marca a quantidade de vários itens e adiciona tudo de uma vez */
-function Catalogo({ produtos, adicionar, livre, montar, temAdicionais }: { produtos: Produto[]; temAdicionais: boolean;
-  adicionar: (l: { nome: string; valor: Centavos; produto_id: string; qtd: number }[]) => void; livre: (p: Produto) => void; montar: (p: Produto, v: Produto['produto_variacoes'][number]) => void }) {
+type ItemNovo = { nome: string; valor: Centavos; produto_id: string; qtd: number };
+function Catalogo({ produtos, adicionais, adicionar }: { produtos: Produto[]; adicionais: Produto[]; adicionar: (l: ItemNovo[]) => void }) {
+  const temAdicionais = adicionais.length > 0;
   const [aberto, setAberto] = useState(false);
+  const [extras, setExtras] = useState<ItemNovo[]>([]); // bolos montados e itens de valor livre já escolhidos
+  const [montando, setMontando] = useState<{ p: Produto; nome: string; valor: Centavos } | null>(null);
+  const [livreDe, setLivreDe] = useState<Produto | null>(null);
+  const livre = (p: Produto) => { setMontando(null); setLivreDe(p); };
+  const montar = (p: Produto, v: Produto['produto_variacoes'][number]) => { setLivreDe(null); setMontando({ p, nome: `${p.nome} ${v.nome.split(' (')[0]}`, valor: centavos(v.valor) }); };
+  const guardar = (x: ItemNovo) => setExtras((l) => { const k = l.findIndex((y) => y.nome === x.nome && y.valor === x.valor); return k >= 0 ? l.map((y, j) => (j === k ? { ...y, qtd: y.qtd + 1 } : y)) : [...l, x]; });
   const [busca, setBusca] = useState('');
   const [qtd, setQtd] = useState<Record<string, number>>({});
   const limpar = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -276,13 +291,20 @@ function Catalogo({ produtos, adicionar, livre, montar, temAdicionais }: { produ
     .filter(({ p, v }) => !q || q.split(/\s+/).every((w) => limpar(`${p.nome} ${v?.nome ?? ''}`).includes(w)));
   const marcados = linhas.filter(({ v }) => v && qtd[v.id]);
   const todos = produtos.flatMap((p) => p.produto_variacoes.map((v) => ({ p, v }))).filter(({ v }) => qtd[v.id]);
-  const soma = todos.reduce((s, { v }) => s + centavos(v.valor) * qtd[v.id], 0), n = todos.reduce((s, { v }) => s + qtd[v.id], 0);
+  const soma = todos.reduce((s, { v }) => s + centavos(v.valor) * qtd[v.id], 0) + extras.reduce((s, x) => s + x.valor * x.qtd, 0);
+  const n = todos.reduce((s, { v }) => s + qtd[v.id], 0) + extras.reduce((s, x) => s + x.qtd, 0);
+  const fechar = () => { setAberto(false); setQtd({}); setBusca(''); setExtras([]); setMontando(null); setLivreDe(null); };
   const mudar = (id: string, d: number) => setQtd((x) => ({ ...x, [id]: Math.max(0, Math.min(999, (x[id] ?? 0) + d)) }));
   if (!aberto) return <button type="button" className="btn-claro w-full" onClick={() => setAberto(true)}><Plus size={16} /> Adicionar do catálogo</button>;
   return (
     <div className="space-y-2 rounded-xl bg-vazio p-3">
       <div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-suave" aria-hidden="true" />
         <input className="campo pl-9" type="search" placeholder="Procurar produto (ex.: brigadeiro, 18 cm)" aria-label="Procurar produto" value={busca} onChange={(e) => setBusca(e.target.value)} autoFocus /></div>
+      {extras.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label="Já escolhidos">{extras.map((x, k) => (
+        <li key={k} className="flex items-center gap-1 rounded-full bg-destaque/15 px-2.5 py-1 text-xs">{x.qtd > 1 && `${x.qtd}× `}{x.nome} · {brl(x.valor * x.qtd)}
+          <button type="button" className="text-suave hover:text-red-400" aria-label={`Tirar ${x.nome}`} onClick={() => setExtras((l) => l.filter((_, j) => j !== k))}><X size={12} /></button></li>))}</ul>}
+      {montando && <Montar m={montando} adicionais={adicionais} fechar={() => setMontando(null)} adicionar={(nome, valor) => { guardar({ nome, valor, produto_id: montando.p.id, qtd: 1 }); setMontando(null); }} />}
+      {livreDe && <ValorLivre p={livreDe} fechar={() => setLivreDe(null)} adicionar={(nome, valor) => { guardar({ nome, valor, produto_id: livreDe.id, qtd: 1 }); setLivreDe(null); }} />}
       <ul className="max-h-80 overflow-y-auto divide-y divide-white/8">
         {linhas.map(({ p, v }) => {
           const k = v?.id ?? p.id, n1 = v ? qtd[v.id] ?? 0 : 0;
@@ -305,10 +327,10 @@ function Catalogo({ produtos, adicionar, livre, montar, temAdicionais }: { produ
       </ul>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn-primario" disabled={!n} onClick={() => {
-          adicionar(todos.map(({ p, v }) => ({ nome: `${p.nome} – ${v.nome}`, valor: centavos(v.valor), produto_id: p.id, qtd: qtd[v.id] })));
-          setQtd({}); setBusca(''); setAberto(false);
-        }}>{n ? `Adicionar ${n} ${n === 1 ? 'item' : 'itens'} · ${brl(soma)}` : 'Toque em + para marcar'}</button>
-        <button type="button" className="btn-claro" onClick={() => { setAberto(false); setQtd({}); setBusca(''); }}>Fechar</button>
+          adicionar([...extras, ...todos.map(({ p, v }) => ({ nome: `${p.nome} – ${v.nome}`, valor: centavos(v.valor), produto_id: p.id, qtd: qtd[v.id] }))]);
+          fechar();
+        }}>{n ? `Colocar ${n} ${n === 1 ? 'item' : 'itens'} no pedido · ${brl(soma)}` : 'Marque os produtos'}</button>
+        <button type="button" className="btn-claro" onClick={fechar}>Fechar</button>
         {marcados.length < todos.length && <span className="text-xs text-suave">{todos.length - marcados.length} marcado(s) fora da busca também entram</span>}
       </div>
     </div>
@@ -349,7 +371,7 @@ function Montar({ m, adicionais, adicionar, fechar }: { m: { p: Produto; nome: s
             <option value="">Escolha…</option>{a.produto_variacoes.map((v) => <option key={v.id} value={v.id}>{v.nome}{centavos(v.valor) ? ` (+ ${brl(centavos(v.valor))})` : ''}</option>)}</select></label>
       ))}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-primario" disabled={falta.length > 0} onClick={() => adicionar(nome.slice(0, 120), m.valor + extra)}>Adicionar {brl(m.valor + extra)}</button>
+        <button type="button" className="btn-primario" disabled={falta.length > 0} onClick={() => adicionar(nome.slice(0, 120), m.valor + extra)}>Escolher {brl(m.valor + extra)}</button>
         <button type="button" className="btn-claro" onClick={fechar}>Cancelar</button>
         {falta.length > 0 && <span className="text-xs text-suave">Falta escolher: {falta.map((a) => a.nome.toLowerCase()).join(', ')}</span>}
       </div>
@@ -402,7 +424,7 @@ function FormCliente({ c, fechar, uid, membros, dono, rodar, verDono }: Base & {
       <label className="block"><span className="rotulo">Nome</span><input className="campo" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} required /></label>
       <div className="grid sm:grid-cols-2 gap-3">
         <label className="block"><span className="rotulo">Telefone</span><input className="campo" inputMode="tel" value={tel} onChange={(e) => setTel(e.target.value)} placeholder="(71) 99999-0000" /></label>
-        {membros.length > 1 && <EscolheDono membros={membros} valor={quem} mudar={setQuem} />}
+        {membros.length > 1 && !dono && <EscolheDono membros={membros} valor={quem} mudar={setQuem} />}
       </div>
       <label className="block"><span className="rotulo">Observação</span><input className="campo" value={obs} onChange={(e) => setObs(e.target.value)} maxLength={300} placeholder="gosta de chocolate, alergia…" /></label>
       <div className="flex gap-2"><button className="btn-primario">Salvar</button><button type="button" className="btn-claro" onClick={fechar}>Cancelar</button></div>
@@ -466,6 +488,7 @@ export function Produtos({ produtos, ...b }: Base & { produtos: Produto[] }) {
   const [livre, setLivre] = useState(false);
   const [quem, setQuem] = useState(b.dono ?? b.uid);
   const [lote, setLote] = useState(false);
+  const [busca, setBusca] = useState('');
   useEffect(() => { if (b.dono) setQuem(b.dono); }, [b.dono]);
   const ordem = (p: Produto) => (p.tipo === 'adicional' ? 1 : 0);
   async function criar(e: FormEvent) {
@@ -486,7 +509,7 @@ export function Produtos({ produtos, ...b }: Base & { produtos: Produto[] }) {
         <h2 className="font-bold text-lg">Novo produto ou serviço</h2>
         <div className="grid sm:grid-cols-2 gap-3">
           <label className="block"><span className="rotulo">Nome</span><input className="campo" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} placeholder={tipo === 'servico' ? 'Ex.: Restauração de servidor' : tipo === 'adicional' ? 'Ex.: Massa, Recheio' : 'Ex.: Bolo, Docinhos'} /></label>
-          {b.membros.length > 1 && <EscolheDono membros={b.membros} valor={quem} mudar={setQuem} />}
+          {b.membros.length > 1 && !b.dono && <EscolheDono membros={b.membros} valor={quem} mudar={setQuem} />}
         </div>
         <Abas itens={TIPOS} atual={tipo} mudar={setTipo} />
         {tipo !== 'adicional' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-destaque size-5" checked={livre} onChange={(e) => setLivre(e.target.checked)} /> Valor livre (no pedido pergunto o que é e quanto custa)</label>}
@@ -497,7 +520,10 @@ export function Produtos({ produtos, ...b }: Base & { produtos: Produto[] }) {
       {produtos.length > 0 && (lote ? <Lote produtos={produtos} rodar={b.rodar} fechar={() => setLote(false)} />
         : <button className="btn-claro" onClick={() => setLote(true)}><Percent size={15} /> Mudar preços em lote</button>)}
       {!produtos.length && <p className="text-suave">Nenhum produto ainda.</p>}
-      {[...produtos].sort((x, y) => ordem(x) - ordem(y) || x.nome.localeCompare(y.nome)).map((p) => <CartaoProduto key={p.id} p={p} {...b} />)}
+      {produtos.length > 3 && <div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-suave" aria-hidden="true" />
+        <input className="campo pl-9" type="search" placeholder="Procurar no cardápio" aria-label="Procurar no cardápio" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>}
+      {[...produtos].filter((p) => !busca.trim() || [p.nome, ...p.produto_variacoes.map((v) => v.nome)].some((t) => limparTxt(t).includes(limparTxt(busca.trim()))))
+        .sort((x, y) => ordem(x) - ordem(y) || x.nome.localeCompare(y.nome)).map((p) => <CartaoProduto key={p.id} p={p} {...b} abrir={!!busca.trim()} />)}
     </div>
   );
 }
@@ -533,7 +559,11 @@ function Lote({ produtos, rodar, fechar }: { produtos: Produto[]; rodar: Rodar; 
   );
 }
 
-function CartaoProduto({ p, rodar, membros, nomeDe }: Base & { p: Produto }) {
+function CartaoProduto({ p, rodar, membros, nomeDe, dono, abrir }: Base & { p: Produto; abrir: boolean }) {
+  const [ver, setVer] = useState(false);
+  const aberto = ver || abrir;
+  const vals = p.produto_variacoes.map((v) => centavos(v.valor));
+  const faixa = !vals.length ? 'sem opções' : Math.min(...vals) === Math.max(...vals) ? brl(vals[0]) : `${brl(Math.min(...vals))} a ${brl(Math.max(...vals))}`;
   const [vn, setVn] = useState('');
   const [vv, setVv] = useState('');
   const [editar, setEditar] = useState(false);
@@ -543,7 +573,7 @@ function CartaoProduto({ p, rodar, membros, nomeDe }: Base & { p: Produto }) {
   const [livreP, setLivreP] = useState(p.valor_livre);
   const [ev, setEv] = useState<{ id: string; nome: string; valor: string } | null>(null);
   return (
-    <section className={`card space-y-2 ${p.ativo ? '' : 'opacity-60'}`}>
+    <section className={`card p-3 space-y-2 ${p.ativo ? '' : 'opacity-60'}`}>
       {editar ? (
         <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); if (nome.trim() && await rodar(async () => await supabase.from('produtos').update({ nome: nome.trim(), tipo, pede_adicionais: tipo === 'adicional' ? false : pede, valor_livre: tipo === 'adicional' ? false : livreP }).eq('id', p.id), 'Alterado.')) setEditar(false); }}>
           <input className="campo" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} aria-label="Nome" />
@@ -553,14 +583,20 @@ function CartaoProduto({ p, rodar, membros, nomeDe }: Base & { p: Produto }) {
           <div className="flex gap-2"><button className="btn-primario">Salvar</button><button type="button" className="btn-claro" onClick={() => { setEditar(false); setNome(p.nome); setTipo(p.tipo); setPede(p.pede_adicionais); }}>Cancelar</button></div>
         </form>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="flex-1 min-w-40 font-bold break-words">{p.nome} <span className="text-xs font-normal text-suave">{p.tipo === 'servico' ? 'serviço' : p.tipo}{p.pede_adicionais && ' · pergunta adicionais'}{p.valor_livre && ' · valor livre'}{membros.length > 1 && ` · de ${primeiro(nomeDe(p.dono_id))}`}{!p.ativo && ' · fora de venda'}</span></h3>
-          <button className="p-1 text-suave hover:text-tinta" aria-label={`Editar ${p.nome}`} onClick={() => setEditar(true)}><Pencil size={15} /></button>
-          <button className="text-sm text-suave hover:text-tinta" onClick={() => void rodar(async () => await supabase.from('produtos').update({ ativo: !p.ativo }).eq('id', p.id))}>{p.ativo ? 'Tirar de venda' : 'Voltar a vender'}</button>
-          <button className="p-1 text-suave hover:text-red-400" aria-label={`Apagar ${p.nome}`} onClick={() => confirm(`Apagar "${p.nome}" e as opções? Pedidos antigos continuam com o nome.`) && void rodar(async () => await supabase.from('produtos').delete().eq('id', p.id))}><Trash2 size={15} /></button>
+        <button type="button" className="w-full flex items-center gap-2 text-left" aria-expanded={aberto} onClick={() => setVer(!ver)}>
+          <span className="flex-1 min-w-0"><span className="block font-bold break-words">{p.nome}</span>
+            <span className="block text-xs text-suave">{p.valor_livre ? 'valor livre' : `${p.produto_variacoes.length} ${p.produto_variacoes.length === 1 ? 'opção' : 'opções'} · ${p.tipo === 'adicional' ? `acréscimo até ${brl(Math.max(0, ...vals))}` : faixa}`}{p.tipo === 'adicional' && ' · adicional'}{p.pede_adicionais && ' · pergunta adicionais'}{!dono && membros.length > 1 && ` · de ${primeiro(nomeDe(p.dono_id))}`}{!p.ativo && ' · fora de venda'}</span></span>
+          <ChevronRight size={18} className={`shrink-0 text-suave transition-transform ${aberto ? 'rotate-90' : ''}`} />
+        </button>
+      )}
+      {aberto && !editar && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <button className="inline-flex items-center gap-1 text-suave hover:text-tinta" onClick={() => setEditar(true)}><Pencil size={14} /> Editar</button>
+          <button className="text-suave hover:text-tinta" onClick={() => void rodar(async () => await supabase.from('produtos').update({ ativo: !p.ativo }).eq('id', p.id))}>{p.ativo ? 'Tirar de venda' : 'Voltar a vender'}</button>
+          <button className="inline-flex items-center gap-1 text-suave hover:text-red-400" onClick={() => confirm(`Apagar "${p.nome}" e as opções? Pedidos antigos continuam com o nome.`) && void rodar(async () => await supabase.from('produtos').delete().eq('id', p.id))}><Trash2 size={14} /> Apagar</button>
         </div>
       )}
-      {p.valor_livre ? <p className="text-sm text-suave">No pedido, escolha "{p.nome} (valor livre)" e digite o que é e o valor.</p> : <>
+      {!aberto ? null : p.valor_livre ? <p className="text-sm text-suave">No pedido, escolha "{p.nome} (valor livre)" e digite o que é e o valor.</p> : <>
       <ul className="divide-y divide-white/8">{p.produto_variacoes.map((v) => ev?.id === v.id ? (
         <li key={v.id} className="py-1.5">
           <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); const c = lerValorDigitado(ev.valor); if (ev.nome.trim() && c !== null && await rodar(async () => await supabase.from('produto_variacoes').update({ nome: ev.nome.trim(), valor: paraDecimal(c) }).eq('id', v.id))) setEv(null); }}>
@@ -588,7 +624,7 @@ function CartaoProduto({ p, rodar, membros, nomeDe }: Base & { p: Produto }) {
 }
 
 // ---- Negócio: categorias de cada um e o resumo do mês
-export function Negocios({ negocios, vendas, clientes, cats, ...b }: Base & { negocios: Negocio[]; vendas: Venda[]; clientes: Cliente[]; cats: Categoria[] }) {
+export function Negocios({ negocios, vendas, clientes, cats, contas, ...b }: Base & { negocios: Negocio[]; vendas: Venda[]; clientes: Cliente[]; cats: Categoria[]; contas: { conta_id: string; nome: string }[] }) {
   const [mes, setMes] = useState(b.hoje.slice(0, 7));
   const [gastos, setGastos] = useState<{ dono: string; valor: Centavos }[]>([]);
   const quem = b.dono ? b.membros.filter((m) => m.id === b.dono) : b.membros;
@@ -636,12 +672,13 @@ export function Negocios({ negocios, vendas, clientes, cats, ...b }: Base & { ne
         </dl>
         <p className="text-sm text-suave">{r.recebido || totalGastos ? <>Recebido − gastos: <b className="text-tinta tabular-nums">{brl(r.recebido - totalGastos)}</b>. </> : ''}{top && <>Quem mais comprou: <b className="text-tinta">{top.c.nome}</b> ({brl(top.total)}).</>}</p>
       </section>
-      {quem.map((m) => <ConfigNegocio key={m.id} m={m} n={negocios.find((x) => x.dono_id === m.id)} cats={cats} {...b} />)}
+      {b.dono && quem.map((m) => <ConfigNegocio key={m.id} m={m} n={negocios.find((x) => x.dono_id === m.id)} cats={cats} contas={contas} {...b} />)}
     </div>
   );
 }
 
-function ConfigNegocio({ m, n, cats, rodar }: Base & { m: { id: string; nome: string }; n?: Negocio; cats: Categoria[] }) {
+function ConfigNegocio({ m, n, cats, contas, rodar }: Base & { m: { id: string; nome: string }; n?: Negocio; cats: Categoria[]; contas: { conta_id: string; nome: string }[] }) {
+  const [conta, setConta] = useState(n?.conta_padrao ?? '');
   const [nome, setNome] = useState(n?.nome ?? '');
   const [ent, setEnt] = useState(n?.categoria_entrada ?? '');
   const [gas, setGas] = useState(n?.categoria_gasto ?? '');
@@ -654,13 +691,16 @@ function ConfigNegocio({ m, n, cats, rodar }: Base & { m: { id: string; nome: st
   );
   async function salvar(e: FormEvent) {
     e.preventDefault();
-    const dados = { nome: nome.trim() || 'Meu negócio', categoria_entrada: ent || null, categoria_gasto: gas || null, categoria_taxa: tx || null, categoria_motoboy: mo || null };
+    const dados = { nome: nome.trim() || 'Meu negócio', categoria_entrada: ent || null, categoria_gasto: gas || null, categoria_taxa: tx || null, categoria_motoboy: mo || null, conta_padrao: conta || null };
     await rodar(async () => n ? await supabase.from('negocios').update(dados).eq('id', n.id) : await supabase.from('negocios').insert({ ...dados, dono_id: m.id }), 'Negócio salvo.');
   }
   return (
     <form onSubmit={salvar} className="card space-y-3">
-      <h3 className="font-bold">Negócio de {primeiro(m.nome)}</h3>
+      <h3 className="font-bold">Configurações do negócio</h3>
       <label className="block"><span className="rotulo">Nome</span><input className="campo" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={60} placeholder="Confeitaria, Serviços…" /></label>
+      <label className="block"><span className="rotulo">Recebo normalmente em</span>
+        <select className="campo" value={conta} onChange={(e) => setConta(e.target.value)}><option value="">Perguntar sempre</option>{contas.map((c) => <option key={c.conta_id} value={c.conta_id}>{c.nome}</option>)}</select>
+        <span className="mt-1 block text-xs text-suave">Ao receber um pedido, essa conta já vem escolhida; dá para trocar na hora.</span></label>
       <div className="grid sm:grid-cols-2 gap-3">
         {sel('Vendas entram em', ent, setEnt, 'receita', 'Escolha…')}
         {sel('Gastos do negócio ficam em', gas, setGas, 'despesa', 'Escolha…')}
