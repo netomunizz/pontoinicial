@@ -64,7 +64,9 @@ export function Empreender() {
   const doDono = <T extends { dono_id?: string | null }>(l: T[]) => (dono ? l.filter((x) => (x.dono_id ?? '') === dono) : l);
   const datas = doDono(datasTodas), tarefas = doDono(tarefasTodas);
   const nomeDe = (id: string) => membros.find((m) => m.id === id)?.nome ?? '';
-  const base = { uid, membros, dono, hoje, rodar, nomeDe };
+  // salvou algo de outra pessoa: a tela passa a mostrar o dela (senão parece que não salvou)
+  const verDono = (id: string) => setVer((v) => (v === 'juntos' || v === id ? v : id));
+  const base = { uid, membros, dono, hoje, rodar, nomeDe, verDono };
   const limpo = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const alvo = limpo(busca.trim()), numero = soNumeros(busca);
   const lista = datas.filter((x) => !alvo || limpo([x.nome, x.ocasiao, x.comprador_nome, x.comprador_relacao, x.pedido].filter(Boolean).join(' ')).includes(alvo) || (numero.length >= 3 && [x.telefone, x.comprador_telefone].some((t) => t?.includes(numero))))
