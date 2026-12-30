@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import type { Perfil } from './tipos';
+import { avisoForaDoAr } from './foraDoAr';
 
 interface Estado {
   carregando: boolean;
@@ -66,6 +67,8 @@ export function useSessao(): Estado {
 }
 
 export function mensagemErro(e: unknown): string {
+  const fora = avisoForaDoAr(e);
+  if (fora) return fora;
   const m = (e as { message?: string })?.message ?? String(e);
   if (m.includes('Invalid login credentials')) return 'Usuário ou senha incorretos.';
   if (m.includes('User already registered')) return 'Esse usuário já existe. Escolha outro.';

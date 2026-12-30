@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
+import { MANUTENCAO, SEM_INTERNET } from './lib/foraDoAr';
 import { useSessao } from './lib/sessao';
 import { configurado } from './lib/supabase';
 import { Layout } from './components/Layout';
@@ -20,7 +22,7 @@ import { NaoEncontrada } from './pages/NaoEncontrada';
 export function App() {
   const { carregando, sessao, householdId, eu } = useSessao();
   if (!configurado) return <Centro>Configuração do banco ausente.</Centro>;
-  if (carregando) return <Centro>Carregando…</Centro>;
+  if (carregando) return <Carregando />;
   if (!sessao) return <Routes><Route path="*" element={<Login />} /></Routes>;
   if (!householdId) return <Grupo />;
   if (eu && !eu.configurado) return <PrimeiroAcesso />;
@@ -40,6 +42,21 @@ export function App() {
         <Route path="*" element={<NaoEncontrada />} />
       </Route>
     </Routes>
+  );
+}
+
+// se o servidor não responde, não fica só "Carregando…" para sempre
+function Carregando() {
+  const [demorou, setDemorou] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setDemorou(true), 12000); return () => clearTimeout(t); }, []);
+  if (!demorou) return <Centro>Carregando…</Centro>;
+  return (
+    <Centro>
+      <div className="max-w-xs text-center space-y-4 p-6">
+        <p role="alert">{navigator.onLine ? MANUTENCAO : SEM_INTERNET}</p>
+        <button className="btn-primario w-full" onClick={() => window.location.reload()}>Tentar de novo</button>
+      </div>
+    </Centro>
   );
 }
 
