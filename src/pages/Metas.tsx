@@ -1,3 +1,4 @@
+import { useAoMudar } from '../lib/eventos';
 import { CampoData } from '../components/CampoData';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Check, Lock, Minus, Pencil, Plus, Trash2, X } from 'lucide-react';
@@ -43,6 +44,7 @@ export function Metas() {
     setMetas(m.data ?? []); setCats(c.data ?? []); setEstado('pronto');
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
+  useAoMudar(carregar);
 
   async function rodar(fn: () => PromiseLike<{ error: unknown }>, ok?: string) {
     setMsg(null);

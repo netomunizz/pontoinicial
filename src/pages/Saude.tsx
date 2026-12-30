@@ -1,3 +1,4 @@
+import { useAoMudar } from '../lib/eventos';
 import { CampoData } from '../components/CampoData';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -5,7 +6,8 @@ import { Check, FolderOpen, Minus, Pencil, Plus, Trash2, TrendingDown, TrendingU
 import { IconePeso, IconeTreino } from '../components/Icones';
 import { supabase } from '../lib/supabase';
 import { mensagemErro, useSessao } from '../lib/sessao';
-import { diasAte, isoLocal } from '../lib/datas';
+import { diasAte, inicioSemana, isoLocal, somarDias } from '../lib/datas';
+import { kcalDaSemana, type CheckinRel } from '../lib/relatorios';
 import { Abas, Marcar, dataCurta } from '../components/ui';
 import { NomeEditavel } from '../components/Linha';
 
@@ -40,6 +42,7 @@ export function Saude() {
   const [pesos, setPesos] = useState<Peso[]>([]);
   const [cargas, setCargas] = useState<Carga[]>([]);
   const [catalogo, setCatalogo] = useState<Catalogo[]>([]);
+  const [checkins, setCheckins] = useState<CheckinRel[]>([]);
   const [erro, setErro] = useState('');
   const [editando, setEditando] = useState<string | null>(null);
   const [fichaHoje, setFichaHoje] = useState<string | null>(null);
@@ -47,7 +50,7 @@ export function Saude() {
   const pessoa = membros.find((m) => m.id === quem);
 
   const carregar = useCallback(async () => {
-    const [f, e, s, p, c, k, g] = await Promise.all([
+    const [f, e, s, p, c, k, g, ck] = await Promise.all([
       supabase.from('workout_plans').select('*').order('ordem').order('criado_em'),
       supabase.from('workout_exercises').select('*').order('ordem'),
       supabase.from('workout_sessions').select('*').order('dia', { ascending: false }).limit(200),
@@ -55,8 +58,9 @@ export function Saude() {
       supabase.from('exercise_loads').select('*').order('dia', { ascending: false }).limit(2000),
       supabase.from('exercicios').select('id,nome,grupo').order('nome'),
       supabase.from('fichas').select('id,user_id,nome,ativa').order('criado_em'),
+      supabase.from('daily_checkins').select('user_id,dia,treino,treino_kcal,cardio,cardio_tipo,cardios,dieta').gte('dia', somarDias(inicioSemana(isoLocal()), -7)),
     ]);
-    const err = f.error ?? e.error ?? s.error ?? p.error ?? c.error ?? k.error ?? g.error;
+    const err = f.error ?? e.error ?? s.error ?? p.error ?? c.error ?? k.error ?? g.error ?? ck.error;
     if (err) return setErro(mensagemErro(err));
     // primeira vez: cria a Ficha 1 e coloca nela os treinos que já existiam
     if (!(g.data ?? []).some((x) => x.user_id === uid) && !criouFicha.current) {
@@ -68,9 +72,10 @@ export function Saude() {
       }
     }
     setGrupos(g.data ?? []);
-    setFichas(f.data ?? []); setExs(e.data ?? []); setSess(s.data ?? []); setPesos(p.data ?? []); setCargas(c.data ?? []); setCatalogo(k.data ?? []); setErro('');
+    setFichas(f.data ?? []); setExs(e.data ?? []); setSess(s.data ?? []); setPesos(p.data ?? []); setCargas(c.data ?? []); setCatalogo(k.data ?? []); setCheckins((ck.data ?? []) as CheckinRel[]); setErro('');
   }, [uid]);
   useEffect(() => { void carregar(); }, [carregar]);
+  useAoMudar(carregar);
 
   async function rodar(fn: () => PromiseLike<{ error: unknown }>) {
     const { error } = await fn();
@@ -117,6 +122,7 @@ export function Saude() {
   }
 
   const meusPesos = pesos.filter((p) => p.user_id === quem);
+  const semana = kcalDaSemana(checkins, quem, hoje);
   const treinosMes = sess.filter((s) => s.user_id === quem && s.concluido && s.dia.slice(0, 7) === hoje.slice(0, 7)).length;
 
   return (
@@ -134,6 +140,16 @@ export function Saude() {
 
       {aba === 'treino' && (
         <div className="space-y-4">
+          <section className="card py-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-1" aria-label="Calorias gastas na semana">
+            <div>
+              <p className="text-sm text-suave">Calorias gastas nesta semana{souEu ? '' : ` · ${pessoa?.nome ?? ''}`}</p>
+              <p className="text-2xl font-bold tabular-nums">{semana.total.toLocaleString('pt-BR')} kcal</p>
+            </div>
+            <p className="text-sm text-suave">
+              {semana.total > 0 && <>Treino {semana.treino.toLocaleString('pt-BR')} · Cardio {semana.cardio.toLocaleString('pt-BR')} · </>}
+              Semana passada {semana.passada.toLocaleString('pt-BR')} kcal
+            </p>
+          </section>
           <section className="card space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>

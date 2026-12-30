@@ -202,3 +202,11 @@ export function pesoNoTrecho(pesos: PesoRel[], pessoa: string, x: Trecho): numbe
   const p = pesos.filter((w) => w.user_id === pessoa && w.dia >= x.de && w.dia <= x.ate).sort((a, b) => a.dia.localeCompare(b.dia)).pop();
   return p ? Number(p.peso_kg) : null;
 }
+
+// calorias gastas (treino + cardio) nesta semana e na passada, de uma pessoa
+export function kcalDaSemana(cs: CheckinRel[], pessoa: string, hoje: string) {
+  const ini = inicioSemana(hoje), meus = cs.filter((c) => c.user_id === pessoa);
+  const de = (a: string, b: string) => saudeDoPeriodo(meus, [], a, b).kcal;
+  const esta = de(ini, somarDias(ini, 6)), passada = de(somarDias(ini, -7), somarDias(ini, -1));
+  return { de: ini, treino: esta.treino, cardio: esta.cardio, total: esta.total, passada: passada.total };
+}

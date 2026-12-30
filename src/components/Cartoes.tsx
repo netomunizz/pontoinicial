@@ -1,3 +1,4 @@
+import { useAoMudar } from '../lib/eventos';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { ChevronLeft, ChevronRight, Nfc, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { mesDoDinheiro } from '../lib/datas';
@@ -118,6 +119,7 @@ export function Cartoes({ usaveis, cats, membros, hoje, nomeDe, enviar }: {
     setCartoes(l.data ?? []); setFaturas(f.data ?? []); setParcelas((p.data ?? []) as unknown as Parcela[]); setErro('');
   }, [hoje]);
   useEffect(() => { void carregar(); }, [carregar]);
+  useAoMudar(carregar);
 
   const env: Enviar = async (fn, ok) => { const r = await enviar(fn, ok); if (r) { await carregar(); setNovo(false); setEditando(null); } return r; };
 

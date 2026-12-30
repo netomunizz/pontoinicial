@@ -1,6 +1,6 @@
 // Contas a pagar: contas e faturas dos cartões na mesma lista. Criar, editar, apagar, pagar uma ou várias de uma vez.
 import { useEffect, useState, type FormEvent } from 'react';
-import { Bike, Cake, CalendarDays, ChevronDown, CircleAlert, CreditCard, HeartPulse, House, Landmark, ListChecks, PartyPopper, Pencil, Plus, ShoppingBag, Tag, Trash2, TrendingUp, Tv, Undo2, type LucideIcon } from 'lucide-react';
+import { Bike, Cake, CalendarDays, ChevronDown, CircleAlert, CreditCard, FileDown, HeartPulse, House, Landmark, ListChecks, PartyPopper, Pencil, Plus, Share2, ShoppingBag, Tag, Trash2, TrendingUp, Tv, Undo2, type LucideIcon } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { categoriaDoTexto } from '../lib/assistente';
 import { brl, centavos, lerValorDigitado, paraDecimal } from '../lib/dinheiro';
@@ -13,6 +13,8 @@ import type { Enviar } from '../pages/Financeiro';
 import { CampoData } from './CampoData';
 import { EscolheFornecedor, SeletorCategoria, confirmarValorVariavel } from './Escolhas';
 import { Abas, Marcar, dataCurta } from './ui';
+import { linhasContas, textoContas } from '../lib/exportarContas';
+import { mesAno } from '../lib/eventos';
 
 const ICONES: [RegExp, LucideIcon][] = [[/moradia|casa/i, House], [/assinatura/i, Tv], [/ve[ií]culo|moto|carro/i, Bike], [/sa[uú]de|corpo/i, HeartPulse], [/compra/i, ShoppingBag],
   [/confeitaria/i, Cake], [/lazer/i, PartyPopper], [/investimento/i, TrendingUp], [/d[ií]vida|empr[eé]stimo/i, Landmark]];
@@ -56,6 +58,24 @@ export function ContasPagar({ itens, parcelas, usaveis, cats, hoje, de, ate, noP
   const total = escolhidas.reduce((t, c) => t + lido(c), 0);
   const semValor = escolhidas.filter((c) => lido(c) <= 0).length;
   const nomeConta = usaveis.find((x) => x.conta_id === descontar)?.nome;
+
+  const [aviso, setAviso] = useState('');
+  const titulo = de.slice(0, 7) === ate.slice(0, 7) && de.endsWith('-01') ? mesAno(de) : `${dataCurta(de)} a ${dataCurta(ate)}`;
+  // compartilhar pelo celular (WhatsApp e outros); sem isso, copia o texto. Nunca por link.
+  async function compartilhar() {
+    const t = textoContas(visiveis, de, hoje, titulo);
+    try {
+      if (navigator.share) { await navigator.share({ text: t }); return; }
+      await navigator.clipboard.writeText(t); setAviso('Copiado! Cole na conversa do WhatsApp.');
+    } catch (e) { if ((e as Error).name !== 'AbortError') setAviso('Não deu para compartilhar.'); }
+    setTimeout(() => setAviso(''), 4000);
+  }
+  function imprimir() {
+    document.body.classList.add('imprimir-lista');
+    const fim = () => { document.body.classList.remove('imprimir-lista'); window.removeEventListener('afterprint', fim); };
+    window.addEventListener('afterprint', fim);
+    window.print();
+  }
 
   const mudarCat = (v: string, texto = desc) => { setValor(trocarValor(cats, cat, v, valor, texto)); setCat(v); };
 
@@ -202,7 +222,19 @@ export function ContasPagar({ itens, parcelas, usaveis, cats, hoje, de, ate, noP
       <div className="flex flex-wrap items-center gap-2">
         {varias ? <button className="btn-claro" onClick={sairDeVarias}>Cancelar</button> : <>
           <button className="btn-primario" onClick={() => { if (!novo) setVenc(diaSugerido(hoje, de)); setNovo(!novo); }}><Plus size={16} /> Nova conta</button>
-          {pendentes.length > 1 && <button className="btn-claro" onClick={() => abrirVarias('pagar')}><ListChecks size={16} /> Pagar várias</button>}</>}
+          {pendentes.length > 1 && <button className="btn-claro" onClick={() => abrirVarias('pagar')}><ListChecks size={16} /> Pagar várias</button>}
+          {visiveis.length > 0 && <>
+            <button className="btn-claro" onClick={() => void compartilhar()}><Share2 size={16} /> WhatsApp</button>
+            <button className="btn-claro" onClick={imprimir}><FileDown size={16} /> PDF</button></>}
+          {aviso && <span className="text-sm text-emerald-400" role="status">{aviso}</span>}</>}
+      </div>
+      <div className="lista-impressao hidden" aria-hidden="true">
+        <h2 className="text-xl font-bold">Contas a pagar – {titulo}</h2>
+        <p className="text-sm">Falta pagar {brl(resumo.falta)} · Já pago {brl(resumo.pago)}{resumo.atrasado > 0 ? ` · Atrasado de antes ${brl(resumo.atrasado)}` : ''}</p>
+        <table className="w-full text-sm mt-3">
+          <thead><tr><th className="text-left">Vence</th><th className="text-left">Conta</th><th className="text-right">Valor</th><th className="text-left pl-3">Situação</th></tr></thead>
+          <tbody>{linhasContas(visiveis, hoje).map((l, i) => <tr key={i}><td>{l.dia}</td><td>{l.descricao}</td><td className="text-right">{l.valor}</td><td className="pl-3">{l.situacao}</td></tr>)}</tbody>
+        </table>
       </div>
       {ultimo && (
         <section className="card py-3 flex flex-wrap items-center justify-between gap-2" role="status">

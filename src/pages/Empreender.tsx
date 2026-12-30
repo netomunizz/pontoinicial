@@ -5,7 +5,7 @@ import { Abas, Marcar, dataCurta } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import { mensagemErro } from '../lib/sessao';
 import { isoLocal } from '../lib/datas';
-import { NOMES_MES } from '../lib/eventos';
+import { NOMES_MES, useAoMudar } from '../lib/eventos';
 import { contato, emQuantos, jaFalei, mensagem, naHora, nascimento, quanto, soNumeros, telefoneBr, vezes, type DataCliente, type Tarefa } from '../lib/empreender';
 
 type Rodar = (fn: () => PromiseLike<{ error: unknown }>, ok?: string) => Promise<boolean>;
@@ -28,6 +28,7 @@ export function Empreender() {
     setDatas(d.data as DataCliente[]); setTarefas(t.data as Tarefa[]); setPronto(true);
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
+  useAoMudar(carregar);
 
   const rodar: Rodar = async (fn, ok) => {
     setMsg(null);

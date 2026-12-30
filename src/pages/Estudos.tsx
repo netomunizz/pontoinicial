@@ -1,3 +1,4 @@
+import { useAoMudar } from '../lib/eventos';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ChevronDown, Clock, Lock, Pencil, Play, Plus, Square, Trash2, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -36,6 +37,7 @@ export function Estudos() {
     setMaterias(m.data ?? []); setAssuntos(a.data ?? []); setSessoes(s.data ?? []); setErro('');
   }, [hoje]);
   useEffect(() => { void carregar(); }, [carregar]);
+  useAoMudar(carregar);
 
   async function rodar(fn: () => PromiseLike<{ error: unknown }>) {
     const { error } = await fn();

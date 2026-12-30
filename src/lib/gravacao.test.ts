@@ -37,3 +37,12 @@ describe('fetchSeguro', () => {
     }
   });
 });
+
+describe('leitura sem cache', () => {
+  it('GET sempre vai à rede (no-store)', async () => {
+    let visto: RequestInit | undefined;
+    const f = fetchSeguro(async (_i, init) => { visto = init; return new Response('[]'); });
+    await f('https://x.supabase.co/rest/v1/contas?select=*');
+    expect(visto?.cache).toBe('no-store');
+  });
+});

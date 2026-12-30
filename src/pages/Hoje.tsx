@@ -1,3 +1,4 @@
+import { useAoMudar } from '../lib/eventos';
 import { CampoData } from '../components/CampoData';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -78,6 +79,7 @@ export function Hoje() {
     setEstado('pronto');
   }, [uid, dia]);
   useEffect(() => { void carregar(); }, [carregar]);
+  useAoMudar(carregar);
 
   // salva sozinho: cada toque muda o formulário e, meio segundo depois, grava (sem botão para lembrar)
   const [mexeu, setMexeu] = useState(0);

@@ -30,7 +30,7 @@ export function Financeiro() {
   const hoje = isoLocal();
   const [params] = useSearchParams();
   const pedida = params.get('aba') as Aba | null;
-  const [aba, setAba] = useState<Aba>(pedida ?? 'resumo');
+  const [aba, setAba] = useState<Aba>(pedida ?? 'contas');
   useEffect(() => { if (pedida) setAba(pedida); }, [pedida]);
   const [per, setPer] = useState<Periodo>(() => periodoMes(mesDoDinheiro(hoje)));
   const [saldos, setSaldos] = useState<Saldo[]>([]);
@@ -92,7 +92,7 @@ export function Financeiro() {
   const usaveis = saldos.filter((s) => s.ativa);
   const cartoesUsaveis = cartoes.filter((c) => c.ativo);
 
-  const abas = [['resumo', 'Resumo'], ['contas', 'Contas a pagar'], ['lancar', 'Lançar e cartões'],
+  const abas = [['contas', 'Contas a pagar'], ['lancar', 'Lançar e cartões'], ['resumo', 'Resumo'],
     ['extrato', 'Extrato'], ['carteiras', 'Contas e pessoas']] as const;
 
   return (

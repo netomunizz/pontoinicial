@@ -8,6 +8,7 @@ export function fetchSeguro(base: typeof fetch = (...a) => fetch(...a)): typeof 
   return async (input, init) => {
     const metodo = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (metodo === 'GET') return base(input, { ...init, cache: 'no-store' }); // iPhone às vezes devolvia a lista antiga
     if ((metodo !== 'PATCH' && metodo !== 'DELETE') || !umItem(url)) return base(input, init);
     const h = new Headers(init?.headers);
     const prefer = h.get('Prefer') ?? '';

@@ -4,6 +4,7 @@ import { useSessao } from '../lib/sessao';
 import { supabase } from '../lib/supabase';
 import { BookOpen, BriefcaseBusiness, CalendarCheck, ChartColumn, ClipboardList, FlaskConical, HeartPulse, House, LayoutGrid, LogOut, UserRound, Wallet } from 'lucide-react';
 import { IconeIA, IconeMetas } from './Icones';
+import { useAoVoltar } from '../lib/eventos';
 import { Assistente } from './Assistente';
 import { Marca } from './Marca';
 import { Protecao } from './Protecao';
@@ -29,6 +30,7 @@ function sair() {
 }
 
 export function Layout() {
+  useAoVoltar();
   const [assistente, setAssistente] = useState(false);
   const [mais, setMais] = useState(false);
   const { modoTeste } = useSessao();
