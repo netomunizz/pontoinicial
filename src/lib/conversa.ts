@@ -52,7 +52,7 @@ export const TEMAS: Tema[] = [
   { chave: 'estudos', palavras: /\b(estud\w*|materia|materias|cronometr\w*)\b/,
     texto: 'Na tela Estudos você liga o cronômetro, escolhe a matéria e salva. Esqueceu de cronometrar? Informe os minutos. Matéria pode ser só sua ou dos dois. No chat: "estudei inglês 40 min".' },
   { chave: 'metas', palavras: /\b(meta|metas|objetivo|objetivos)\b/,
-    texto: 'Metas ficam na tela Metas. Cada um tem as suas e o outro não vê. Use Somar para ir avançando.' },
+    texto: 'Metas ficam na tela Metas, separadas por ano. Cada um tem as suas e o outro não vê. Contagem: use + ou Somar. Todo mês: toque no mês para marcar. No fim do ano, "Encerrar" mostra o balanço do que foi batido e do que faltou.' },
   { chave: 'empreender', palavras: /\b(empreend\w*|cliente|clientes|tarefa|tarefas|encomenda\w*|mesversario|pedido|pedidos|delivery|motoboy|produto|produtos|variac\w*)\b/,
     texto: 'Empreender é dos dois (cada coisa tem dono): Pedidos (Lançado, Fazendo, Pronto, Entregue; retirada ou delivery com taxa), Clientes (ranking e lembretes do cliente), Produtos com variações, Datas e Tarefas. Em Pedidos, "Receber" lança a entrada em Finanças na conta escolhida; no delivery pago junto entram a venda e a taxa e sai o motoboy. Em Negócio cada um escolhe as categorias e vê o resumo do mês. Os lembretes aparecem no Início.' },
   { chave: 'relatorios', palavras: /\b(relatorio|relatorios|pdf|whatsapp|imprimir|grafico|graficos)\b/,
