@@ -11,7 +11,7 @@ import { CampoData } from './CampoData';
 import { Abas, Marcar, dataCurta } from './ui';
 
 export type Rodar = (fn: () => PromiseLike<{ error: unknown }>, ok?: string) => Promise<boolean>;
-export interface Produto { id: string; dono_id: string; nome: string; tipo: 'produto' | 'servico' | 'adicional'; ativo: boolean; pede_adicionais: boolean; produto_variacoes: { id: string; nome: string; valor: number | string }[] }
+export interface Produto { id: string; dono_id: string; nome: string; tipo: 'produto' | 'servico' | 'adicional'; ativo: boolean; pede_adicionais: boolean; valor_livre: boolean; produto_variacoes: { id: string; nome: string; valor: number | string }[] }
 export interface Negocio { id: string; dono_id: string; nome: string; categoria_entrada: string | null; categoria_gasto: string | null; categoria_taxa: string | null; categoria_motoboy: string | null }
 export interface TarefaCliente { id: string; titulo: string; dia: string | null; feito_em: string | null; dono_id: string | null; cliente_id: string | null }
 export type DataDoCliente = DataCliente & { cliente_id: string | null; dono_id: string | null };
@@ -158,6 +158,7 @@ function FormVenda({ venda, clientes, produtos, fechar, uid, membros, dono, hoje
   const [novoCliente, setNovoCliente] = useState('');
   const [buscaCli, setBuscaCli] = useState('');
   const [montando, setMontando] = useState<{ p: Produto; nome: string; valor: Centavos } | null>(null);
+  const [livreDe, setLivreDe] = useState<Produto | null>(null);
   const [itens, setItens] = useState<Item[]>(venda?.venda_itens?.map((i) => ({ ...i })) ?? []);
   const [livre, setLivre] = useState({ nome: '', valor: '' });
   const [acr, setAcr] = useState(venda ? valorTxt(venda.acrescimo) : '');
@@ -232,14 +233,17 @@ function FormVenda({ venda, clientes, produtos, fechar, uid, membros, dono, hoje
         ))}
         {dele.length > 0 && <select className="campo" value="" aria-label="Adicionar produto" onChange={(e) => {
           const [pid, vid] = e.target.value.split('|'); const pr = dele.find((x) => x.id === pid); const va = pr?.produto_variacoes.find((x) => x.id === vid);
+          if (pr && vid === 'livre') { setLivreDe(pr); setMontando(null); return; }
           if (!pr || !va) return;
           const nome = `${pr.nome} ${va.nome.split(' (')[0]}`;
           if (pr.pede_adicionais && adicionais.length) setMontando({ p: pr, nome, valor: centavos(va.valor) });
           else add(`${pr.nome} – ${va.nome}`, centavos(va.valor), pr.id);
         }}>
           <option value="">+ Adicionar do catálogo</option>
-          {dele.map((pr) => <optgroup key={pr.id} label={pr.nome}>{pr.produto_variacoes.map((va) => <option key={va.id} value={`${pr.id}|${va.id}`}>{va.nome} · {brl(centavos(va.valor))}</option>)}</optgroup>)}
+          {dele.filter((pr) => pr.valor_livre).map((pr) => <option key={pr.id} value={`${pr.id}|livre`}>{pr.nome} (valor livre)</option>)}
+          {dele.filter((pr) => !pr.valor_livre).map((pr) => <optgroup key={pr.id} label={pr.nome}>{pr.produto_variacoes.map((va) => <option key={va.id} value={`${pr.id}|${va.id}`}>{va.nome} · {brl(centavos(va.valor))}</option>)}</optgroup>)}
         </select>}
+        {livreDe && <ValorLivre p={livreDe} fechar={() => setLivreDe(null)} adicionar={(nome, valor) => { add(nome, valor, livreDe.id); setLivreDe(null); }} />}
         {montando && <Montar m={montando} adicionais={adicionais} fechar={() => setMontando(null)} adicionar={(nome, valor) => { add(nome, valor, montando.p.id); setMontando(null); }} />}
         <div className="flex gap-2">
           <input className="campo flex-1" placeholder="Outro item" value={livre.nome} onChange={(e) => setLivre({ ...livre, nome: e.target.value })} maxLength={120} />
@@ -259,6 +263,25 @@ function FormVenda({ venda, clientes, produtos, fechar, uid, membros, dono, hoje
       {erro && <p role="alert" className="text-sm text-red-400">{erro}</p>}
       <div className="flex gap-2"><button className="btn-primario">Salvar</button><button type="button" className="btn-claro" onClick={fechar}>Cancelar</button></div>
     </form>
+  );
+}
+
+function ValorLivre({ p, adicionar, fechar }: { p: Produto; adicionar: (nome: string, valor: Centavos) => void; fechar: () => void }) {
+  const [oque, setOque] = useState('');
+  const [valor, setValor] = useState('');
+  const v = lerValorDigitado(valor);
+  return (
+    <div className="space-y-2 rounded-xl bg-vazio p-3">
+      <p className="text-sm font-medium">{p.nome}</p>
+      <div className="flex gap-2">
+        <input className="campo flex-1" placeholder="O que é (opcional)" value={oque} onChange={(e) => setOque(e.target.value)} maxLength={100} autoFocus />
+        <input className="campo w-28" inputMode="decimal" placeholder="Valor" value={valor} onChange={(e) => setValor(e.target.value)} />
+      </div>
+      <div className="flex gap-2">
+        <button type="button" className="btn-primario" disabled={v === null} onClick={() => v !== null && adicionar(oque.trim() ? `${p.nome} – ${oque.trim()}` : p.nome, v)}>Adicionar{v !== null && ` ${brl(v)}`}</button>
+        <button type="button" className="btn-claro" onClick={fechar}>Cancelar</button>
+      </div>
+    </div>
   );
 }
 
@@ -391,6 +414,7 @@ export function Produtos({ produtos, ...b }: Base & { produtos: Produto[] }) {
   const [nome, setNome] = useState('');
   const [tipo, setTipo] = useState<Produto['tipo']>('produto');
   const [valor, setValor] = useState('');
+  const [livre, setLivre] = useState(false);
   const [quem, setQuem] = useState(b.dono ?? b.uid);
   const [lote, setLote] = useState(false);
   useEffect(() => { if (b.dono) setQuem(b.dono); }, [b.dono]);
@@ -398,13 +422,13 @@ export function Produtos({ produtos, ...b }: Base & { produtos: Produto[] }) {
   async function criar(e: FormEvent) {
     e.preventDefault();
     if (!nome.trim()) return;
-    const v = lerValorDigitado(valor);
-    const r = await supabase.from('produtos').insert({ nome: nome.trim(), tipo, dono_id: quem }).select('id').single();
+    const v = livre ? null : lerValorDigitado(valor);
+    const r = await supabase.from('produtos').insert({ nome: nome.trim(), tipo, dono_id: quem, valor_livre: tipo !== 'adicional' && livre }).select('id').single();
     if (r.error) { await b.rodar(async () => r); return; }
     // com valor: já cria a opção "Valor único" (serviço sem variações)
     if (v !== null) await supabase.from('produto_variacoes').insert({ produto_id: r.data.id, nome: 'Valor único', valor: paraDecimal(v) });
     await b.rodar(async () => ({ error: null }), v !== null ? 'Guardado.' : 'Guardado. Agora coloque as opções e os valores.');
-    setNome(''); setValor('');
+    setNome(''); setValor(''); setLivre(false);
   }
   return (
     <div className="space-y-4 max-w-3xl">
@@ -415,7 +439,8 @@ export function Produtos({ produtos, ...b }: Base & { produtos: Produto[] }) {
           {b.membros.length > 1 && <EscolheDono membros={b.membros} valor={quem} mudar={setQuem} />}
         </div>
         <Abas itens={TIPOS} atual={tipo} mudar={setTipo} />
-        {tipo !== 'adicional' && <label className="block"><span className="rotulo">Valor (se tiver um só; com opções, deixe vazio)</span><input className="campo max-w-40" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></label>}
+        {tipo !== 'adicional' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-destaque size-5" checked={livre} onChange={(e) => setLivre(e.target.checked)} /> Valor livre (no pedido pergunto o que é e quanto custa)</label>}
+        {tipo !== 'adicional' && !livre && <label className="block"><span className="rotulo">Valor (se tiver um só; com opções, deixe vazio)</span><input className="campo max-w-40" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></label>}
         {tipo === 'adicional' && <p className="text-xs text-suave">Adicional é perguntado ao montar um produto (ex.: no bolo, a massa e o recheio). O valor de cada opção soma ao preço; use 0 quando não muda.</p>}
         <button className="btn-primario" disabled={!nome.trim()}><Plus size={16} /> Guardar</button>
       </form>
@@ -465,24 +490,27 @@ function CartaoProduto({ p, rodar, membros, nomeDe }: Base & { p: Produto }) {
   const [nome, setNome] = useState(p.nome);
   const [tipo, setTipo] = useState(p.tipo);
   const [pede, setPede] = useState(p.pede_adicionais);
+  const [livreP, setLivreP] = useState(p.valor_livre);
   const [ev, setEv] = useState<{ id: string; nome: string; valor: string } | null>(null);
   return (
     <section className={`card space-y-2 ${p.ativo ? '' : 'opacity-60'}`}>
       {editar ? (
-        <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); if (nome.trim() && await rodar(async () => await supabase.from('produtos').update({ nome: nome.trim(), tipo, pede_adicionais: tipo === 'adicional' ? false : pede }).eq('id', p.id), 'Alterado.')) setEditar(false); }}>
+        <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); if (nome.trim() && await rodar(async () => await supabase.from('produtos').update({ nome: nome.trim(), tipo, pede_adicionais: tipo === 'adicional' ? false : pede, valor_livre: tipo === 'adicional' ? false : livreP }).eq('id', p.id), 'Alterado.')) setEditar(false); }}>
           <input className="campo" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} aria-label="Nome" />
           <Abas itens={TIPOS} atual={tipo} mudar={setTipo} />
+          {tipo !== 'adicional' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-destaque size-5" checked={livreP} onChange={(e) => setLivreP(e.target.checked)} /> Valor livre (no pedido pergunto o que é e quanto custa)</label>}
           {tipo !== 'adicional' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-destaque size-5" checked={pede} onChange={(e) => setPede(e.target.checked)} /> Ao vender, perguntar os adicionais (ex.: massa e recheio)</label>}
           <div className="flex gap-2"><button className="btn-primario">Salvar</button><button type="button" className="btn-claro" onClick={() => { setEditar(false); setNome(p.nome); setTipo(p.tipo); setPede(p.pede_adicionais); }}>Cancelar</button></div>
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="flex-1 min-w-40 font-bold break-words">{p.nome} <span className="text-xs font-normal text-suave">{p.tipo === 'servico' ? 'serviço' : p.tipo}{p.pede_adicionais && ' · pergunta adicionais'}{membros.length > 1 && ` · de ${primeiro(nomeDe(p.dono_id))}`}{!p.ativo && ' · fora de venda'}</span></h3>
+          <h3 className="flex-1 min-w-40 font-bold break-words">{p.nome} <span className="text-xs font-normal text-suave">{p.tipo === 'servico' ? 'serviço' : p.tipo}{p.pede_adicionais && ' · pergunta adicionais'}{p.valor_livre && ' · valor livre'}{membros.length > 1 && ` · de ${primeiro(nomeDe(p.dono_id))}`}{!p.ativo && ' · fora de venda'}</span></h3>
           <button className="p-1 text-suave hover:text-tinta" aria-label={`Editar ${p.nome}`} onClick={() => setEditar(true)}><Pencil size={15} /></button>
           <button className="text-sm text-suave hover:text-tinta" onClick={() => void rodar(async () => await supabase.from('produtos').update({ ativo: !p.ativo }).eq('id', p.id))}>{p.ativo ? 'Tirar de venda' : 'Voltar a vender'}</button>
           <button className="p-1 text-suave hover:text-red-400" aria-label={`Apagar ${p.nome}`} onClick={() => confirm(`Apagar "${p.nome}" e as opções? Pedidos antigos continuam com o nome.`) && void rodar(async () => await supabase.from('produtos').delete().eq('id', p.id))}><Trash2 size={15} /></button>
         </div>
       )}
+      {p.valor_livre ? <p className="text-sm text-suave">No pedido, escolha "{p.nome} (valor livre)" e digite o que é e o valor.</p> : <>
       <ul className="divide-y divide-white/8">{p.produto_variacoes.map((v) => ev?.id === v.id ? (
         <li key={v.id} className="py-1.5">
           <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); const c = lerValorDigitado(ev.valor); if (ev.nome.trim() && c !== null && await rodar(async () => await supabase.from('produto_variacoes').update({ nome: ev.nome.trim(), valor: paraDecimal(c) }).eq('id', v.id))) setEv(null); }}>
@@ -504,6 +532,7 @@ function CartaoProduto({ p, rodar, membros, nomeDe }: Base & { p: Produto }) {
         <input className="campo w-28" inputMode="decimal" placeholder={p.tipo === 'adicional' ? '+ 0,00' : 'Valor'} value={vv} onChange={(e) => setVv(e.target.value)} />
         <button className="btn-claro" aria-label="Adicionar opção"><Plus size={16} /></button>
       </form>
+      </>}
     </section>
   );
 }

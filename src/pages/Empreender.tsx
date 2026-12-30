@@ -39,7 +39,7 @@ export function Empreender() {
     const [d, t, c, p, v, n, k, g] = await Promise.all([
       supabase.from('empreender_datas').select('*'), supabase.from('empreender_tarefas').select('*').order('criado_em', { ascending: false }),
       supabase.from('clientes').select('id,dono_id,nome,telefone,obs').order('nome'),
-      supabase.from('produtos').select('id,dono_id,nome,tipo,ativo,produto_variacoes(id,nome,valor)').order('nome'),
+      supabase.from('produtos').select('id,dono_id,nome,tipo,ativo,pede_adicionais,valor_livre,produto_variacoes(id,nome,valor)').order('nome'),
       supabase.from('vendas').select('*,venda_itens(produto_id,nome,valor,qtd)').order('dia', { ascending: false }).limit(1000),
       supabase.from('negocios').select('*'), supabase.from('saldos').select('conta_id,nome,ativa,tipo'), supabase.from('categories').select(CAMPOS_CATEGORIA),
     ]);
