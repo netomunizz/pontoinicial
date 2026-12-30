@@ -10,7 +10,8 @@ export type Conversa =
   | { tipo: 'juntos'; unidade: 'meses' | 'dias' | 'anos' | null }
   | { tipo: 'falta'; alvo: string }
   | { tipo: 'quando'; alvo: string }
-  | { tipo: 'agenda'; so: 'feriado' | 'aniversario' | null };
+  | { tipo: 'agenda'; so: 'feriado' | 'aniversario' | null }
+  | { tipo: 'papo'; jeito: 'oi' | 'bomdia' | 'boatarde' | 'boanoite' | 'tudo' | 'obrigado' | 'riso' | 'tchau' };
 
 const MESES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const NOME_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -104,10 +105,35 @@ function datas(t: string): Conversa | null {
 /** Perguntas de conversa que não são de dinheiro. null = não é com esta parte. */
 export function entenderConversa(texto: string): Conversa | null {
   const t = limpar(texto);
-  return datas(t) ?? ajuda(t);
+  return papo(t) ?? datas(t) ?? ajuda(t);
 }
 
-export const precisaAgenda = (c: Conversa) => c.tipo !== 'ajuda' && c.tipo !== 'hoje';
+// cumprimento e conversa solta: só quando a frase inteira é isso (nada de valor ou pedido junto)
+const PAPO = /\b(e ai|eai|oi+|ola|opa|fala|salve|bom dia|boa tarde|boa noite|tudo bem|tudo bom|tudo certo|tudo tranquilo|como (voce )?(esta|vai)|beleza|blz|suave|obrigad[oa]|valeu|vlw|brigad[oa]|tchau|ate mais|ate logo|falou|amor|querid[oa]|por ai|com voce|contigo|k{2,}|ha(ha)+|rs+|hehe+|tranquilo|show|massa|top|ok|certo)\b/g;
+const SOBRA = /\b(e|eu|voce|vc|ai|ae|aqui|ta|esta|por|so|muito|mt|bem|sim|ne|hein|me|meu|minha|tambem|tb)\b/g;
+function papo(t: string): Conversa | null {
+  if (/\d/.test(t) || !t.match(PAPO) || t.replace(PAPO, ' ').replace(SOBRA, ' ').replace(/[^a-z]/g, '')) return null;
+  const jeito = /\b(obrigad|valeu|vlw|brigad)/.test(t) ? 'obrigado' : /\b(tchau|ate mais|ate logo|falou)\b/.test(t) ? 'tchau'
+    : /\b(tudo (bem|bom|certo|tranquilo)|como (voce )?(esta|vai)|beleza|blz)\b/.test(t) ? 'tudo' : /\bbom dia\b/.test(t) ? 'bomdia'
+    : /\bboa tarde\b/.test(t) ? 'boatarde' : /\bboa noite\b/.test(t) ? 'boanoite' : /\b(k{2,}|ha(ha)+|rs+|hehe+)\b/.test(t) ? 'riso' : 'oi';
+  return { tipo: 'papo', jeito };
+}
+
+const SUGESTAO = 'Posso lançar um gasto ("mercado 80 no nubank"), dizer quanto vocês gastaram no mês ou o que vence essa semana.';
+function responderPapo(jeito: Extract<Conversa, { tipo: 'papo' }>['jeito']): string {
+  switch (jeito) {
+    case 'tudo': return `Tudo certo por aqui! E com você? ${SUGESTAO}`;
+    case 'bomdia': return `Bom dia! ${SUGESTAO}`;
+    case 'boatarde': return `Boa tarde! ${SUGESTAO}`;
+    case 'boanoite': return `Boa noite! ${SUGESTAO}`;
+    case 'obrigado': return 'Por nada! Quando precisar, é só falar.';
+    case 'riso': return 'Haha! Quer lançar alguma coisa ou perguntar algo?';
+    case 'tchau': return 'Até mais! Tô por aqui.';
+    default: return `Oi! ${SUGESTAO}`;
+  }
+}
+
+export const precisaAgenda = (c: Conversa) => c.tipo !== 'ajuda' && c.tipo !== 'hoje' && c.tipo !== 'papo';
 
 /** Data que o texto cita: "natal", "25/12", "10 de março", "2027", "fim do mês" ou um item da agenda. */
 export function dataDoAlvo(alvo: string, hoje: string, agenda: ItemAgenda[]): { dia: string; nome: string } | null {
@@ -184,6 +210,7 @@ const br = (iso: string) => iso.split('-').reverse().join('/');
 
 /** Resposta pronta para a conversa. A agenda só é usada nas perguntas de datas. */
 export function responderConversa(c: Conversa, hoje: string, agenda: ItemAgenda[] = []): string {
+  if (c.tipo === 'papo') return responderPapo(c.jeito);
   if (c.tipo === 'ajuda') return (TEMAS.find((x) => x.chave === c.tema) ?? TEMAS[0]).texto;
   if (c.tipo === 'hoje') {
     const fim = ultimoDiaMes(hoje.slice(0, 7)), resta = diasAte(hoje, fim);

@@ -454,6 +454,8 @@ function pergunta(t: string, ctx: CtxChat): Pergunta | null {
   // "dinheiro", "grana" e "conta" são o assunto da pergunta, não uma categoria
   const semGenericas = t.replace(/\b(de |em )?(dinheiro|grana|reais|conta|contas)\b/g, ' ');
   const categoriaId = assunto === 'gastos' ? categoriaDoTexto(semGenericas, ctx.categorias, 'despesa') : assunto === 'entradas' ? categoriaDoTexto(semGenericas, ctx.categorias, 'receita') : null;
+  // resumo só quando a pergunta é de dinheiro ou de período; "tudo certo por aí?" não é
+  if (assunto === 'resumo' && !RESUMO.test(t)) return null;
   return { assunto, pessoa: citada ?? 'casal', categoriaId, ...periodoDoTexto(t, ctx.hoje) };
 }
 
@@ -477,6 +479,7 @@ export function entender(texto: string, ctx: CtxChat): Intencao {
   return pareceLancamento(t, ctx) ? { tipo: 'lancamento' } : { tipo: 'naoEntendi', pergunta: PERGUNTOU.test(t) };
 }
 
+const RESUMO = /\b(resumo|balanco|dinheiro|grana|financ\w*|sobr\w*|saldo|quanto|quantos|reais|hoje|ontem|semana|mes|ano|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|custo|custou|orcamento)\b/;
 const VERBO_DINHEIRO = /\b(gast\w*|paguei|pagamos|pagou|pagar|compr\w*|receb\w*|vend\w*|pix|transfer\w*|lanc\w*|deposit\w*|saquei|saque|almocei|jantei|abasteci|ganhei|ganhamos)\b/;
 const PERGUNTOU = /\?\s*$|^(quanto|quantos|quantas|como|onde|qual|quais|por que|porque|o que|quando|sera|estou|estamos|to|ta)\b/;
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

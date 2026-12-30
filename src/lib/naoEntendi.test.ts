@@ -20,12 +20,13 @@ const tipo = (t: string) => entender(prepararFrase(t, ['Mercado', 'Alimentação
 
 describe('nunca presumir lançamento', () => {
   it('conversa solta não vira gasto', () => {
-    for (const f of ['bom dia', 'obrigado', 'e a Ana', 'kkkk', 'boa noite amor']) expect(tipo(f).tipo).toBe('naoEntendi');
+    for (const f of ['e a Ana', 'me conta uma novidade', 'hmm sei la']) expect(tipo(f).tipo).toBe('naoEntendi');
   });
   it('pergunta nunca vira gasto', () => {
     expect(tipo('me conta uma piada').tipo).toBe('naoEntendi');
     expect(tipo('quanto tempo leva pra assar um bolo').tipo).not.toBe('lancamento');
-    for (const f of ['estou gastando muito?', 'onde posso economizar?', 'tudo certo por aí?']) expect(tipo(f).tipo).not.toBe('lancamento');
+    for (const f of ['estou gastando muito?', 'onde posso economizar?']) expect(tipo(f).tipo).not.toBe('lancamento');
+    expect(tipo('qual o sentido da vida?')).toEqual({ tipo: 'naoEntendi', pergunta: true });
   });
   it('o que tem cara de dinheiro continua sendo lançamento', () => {
     for (const f of ['mercado 80 no nubank', 'gastei 50 na padaria', 'mercado', 'recebi o salário', 'pix pra Ana', 'bolo da festa', 'paguei a internet'])
@@ -42,6 +43,24 @@ describe('nunca presumir lançamento', () => {
   });
 });
 
+describe('cumprimentos', () => {
+  const papo = (f: string) => { const r = tipo(f); return r.tipo === 'conversa' && r.c.tipo === 'papo' ? r.c.jeito : r.tipo; };
+  it('responde como gente, sem resumo do mês', () => {
+    expect(papo('E ai tudo bem?')).toBe('tudo');
+    expect(papo('tudo certo por aí?')).toBe('tudo');
+    expect(papo('bom dia')).toBe('bomdia');
+    expect(papo('boa noite amor')).toBe('boanoite');
+    expect(papo('oi')).toBe('oi');
+    expect(papo('valeu!')).toBe('obrigado');
+    expect(papo('kkkkk')).toBe('riso');
+    expect(papo('tchau')).toBe('tchau');
+  });
+  it('cumprimento com pedido junto segue o pedido', () => {
+    expect(tipo('bom dia, mercado 80 no nubank').tipo).toBe('lancamento');
+    expect(tipo('oi, quanto gastei esse mês?').tipo).toBe('pergunta');
+  });
+});
+
 describe('diálogo completo', () => {
   it('pergunta, continuação e frase solta', () => {
     const q1 = entender(prepararFrase('qto gastei em dezembro?'), ctx);
@@ -50,6 +69,6 @@ describe('diálogo completo', () => {
     const q2 = entender(prepararFrase('e novembro?'), { ...ctx, anterior });
     expect(q2.tipo).toBe('pergunta');
     if (q2.tipo === 'pergunta') expect(q2.p).toMatchObject({ assunto: 'gastos', de: '2026-11-01', ate: '2026-11-30' });
-    expect(entender(prepararFrase('valeu!'), { ...ctx, anterior }).tipo).toBe('naoEntendi');
+    expect(entender(prepararFrase('valeu!'), { ...ctx, anterior }).tipo).toBe('conversa');
   });
 });
