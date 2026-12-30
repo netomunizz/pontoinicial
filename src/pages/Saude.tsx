@@ -2,7 +2,9 @@ import { useAoMudar } from '../lib/eventos';
 import { CampoData } from '../components/CampoData';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, FolderOpen, Minus, Pencil, Plus, Trash2, TrendingDown, TrendingUp } from 'lucide-react';
+import { Check, Dumbbell, FolderOpen, Minus, Pencil, Plus, Trash2, TrendingDown, TrendingUp } from 'lucide-react';
+import { ModoTreino } from '../components/ModoTreino';
+import { fmtCarga, type Unidade } from '../lib/treino';
 import { IconePeso, IconeTreino } from '../components/Icones';
 import { supabase } from '../lib/supabase';
 import { mensagemErro, useSessao } from '../lib/sessao';
@@ -14,13 +16,13 @@ import { NomeEditavel } from '../components/Linha';
 // Grupo = a ficha (Ficha 1, Ficha 2...); Ficha = cada treino dela (Peito e Tríceps...), com exercícios
 interface Grupo { id: string; user_id: string; nome: string; ativa: boolean }
 interface Ficha { id: string; user_id: string; nome: string; dias: number[]; ativo: boolean; ordem: number; grupo_id: string | null }
-interface Exercicio { id: string; user_id: string; ficha_id: string; nome: string; series: number | null; repeticoes: string | null; carga: string | null; observacao: string | null; ordem: number }
-interface SessaoTreino { id: string; user_id: string; ficha_id: string; dia: string; feitos: string[]; concluido: boolean }
+interface Exercicio { id: string; user_id: string; ficha_id: string; nome: string; series: number | null; repeticoes: string | null; carga: string | null; observacao: string | null; ordem: number; unidade: Unidade }
+interface SessaoTreino { id: string; user_id: string; ficha_id: string; dia: string; feitos: string[]; concluido: boolean; series: Record<string, number> | null }
 interface Peso { id: string; user_id: string; dia: string; peso_kg: number | string }
-interface Carga { id: string; user_id: string; nome: string; dia: string; carga_kg: number | string; repeticoes: number | null }
+interface Carga { id: string; user_id: string; nome: string; dia: string; carga_kg: number | string; repeticoes: number | null; unidade: Unidade }
 interface Catalogo { id: string; nome: string; grupo: string }
 const GRUPOS = ['Peito', 'Costas', 'Ombros', 'Bíceps', 'Tríceps', 'Pernas', 'Glúteos', 'Abdômen', 'Cardio', 'Outros'];
-const kg = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg`;
+const kg = (n: number, u?: string) => fmtCarga(n, u);
 const lerKg = (t: string) => { const n = Number(t.replace(',', '.').trim()); return t.trim() && Number.isFinite(n) && n >= 0 && n <= 1000 ? Math.round(n * 100) / 100 : null; };
 
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -46,6 +48,7 @@ export function Saude() {
   const [erro, setErro] = useState('');
   const [editando, setEditando] = useState<string | null>(null);
   const [fichaHoje, setFichaHoje] = useState<string | null>(null);
+  const [treinando, setTreinando] = useState(false);
   const souEu = quem === uid;
   const pessoa = membros.find((m) => m.id === quem);
 
@@ -178,15 +181,18 @@ export function Saude() {
                         <Marcar feito={feito} disabled={!souEu} onClick={() => void marcarEx(x.id)} rotulo={feito ? 'Desmarcar exercício' : 'Marcar exercício feito'} />
                         <div className="flex-1 min-w-0">
                           <p className={feito ? 'line-through' : ''}>{x.nome}</p>
-                          <p className="text-xs text-suave">{[x.series && `${x.series} séries`, x.repeticoes && `${x.repeticoes} reps`, x.carga].filter(Boolean).join(' · ')}{x.observacao && ` · ${x.observacao}`}</p>
+                          <p className="text-xs text-suave">{[x.series && `${x.series} séries`, x.repeticoes && `${x.repeticoes} reps`, x.carga, x.unidade === 'placas' && 'placas', !x.carga && !cargas.some((c) => c.user_id === quem && c.nome === x.nome) && 'peso a descobrir'].filter(Boolean).join(' · ')}{x.observacao && ` · ${x.observacao}`}</p>
                         </div>
-                        <CargaHoje key={x.id + (cargas.find((c) => c.user_id === quem && c.nome === x.nome && c.dia === hoje)?.carga_kg ?? '')} nome={x.nome} hoje={hoje} souEu={souEu} rodar={rodar}
+                        <CargaHoje key={x.id + (cargas.find((c) => c.user_id === quem && c.nome === x.nome && c.dia === hoje)?.carga_kg ?? '')} nome={x.nome} unidade={x.unidade} hoje={hoje} souEu={souEu} rodar={rodar}
                           cargas={cargas.filter((c) => c.user_id === quem && c.nome === x.nome)} />
                       </li>
                     );
                   })}
                 </ul>
                 {sessHoje?.concluido && <p className="text-sm text-emerald-400 font-medium">Treino concluído! 💪</p>}
+                {souEu && <button className="btn-primario w-full py-4 text-lg" onClick={() => setTreinando(true)}><Dumbbell size={20} /> {sessHoje?.feitos.length ? (sessHoje.concluido ? 'Abrir o treino de novo' : 'Continuar treino') : 'Começar treino'}</button>}
+                {treinando && souEu && <ModoTreino treino={doDia} exercicios={exDoDia} cargas={cargas.filter((c) => c.user_id === uid)} hoje={hoje} sessao={sessHoje}
+                  fechar={() => { setTreinando(false); void carregar(); }} aoMudar={carregar} />}
               </>
             )}
             <p className="text-xs text-suave">{treinosMes} treino(s) concluído(s) neste mês</p>
@@ -232,7 +238,7 @@ export function Saude() {
                 <ul className="text-sm space-y-1">
                   {exs.filter((x) => x.ficha_id === f.id).map((x) => editando === f.id ? <EditarExercicio key={x.id} x={x} rodar={rodar} /> : (
                     <li key={x.id} className="flex items-center justify-between gap-2">
-                      <span>{x.nome} <span className="text-suave text-xs">{[x.series && `${x.series}x`, x.repeticoes, x.carga].filter(Boolean).join(' ')}</span></span>
+                      <span>{x.nome} <span className="text-suave text-xs">{[x.series && `${x.series}x`, x.repeticoes, x.carga, x.unidade === 'placas' && '(placas)'].filter(Boolean).join(' ')}</span></span>
                     </li>
                   ))}
                 </ul>
@@ -293,16 +299,17 @@ function DiasSemana({ dias, mudar }: { dias: number[]; mudar: (d: number[]) => v
 
 /** Exercício da ficha: séries, repetições e carga sem precisar tirar e pôr de novo. */
 function EditarExercicio({ x, rodar }: { x: Exercicio; rodar: (fn: () => PromiseLike<{ error: unknown }>) => Promise<void> }) {
-  const [s, setS] = useState(x.series ? String(x.series) : ''); const [r, setR] = useState(x.repeticoes ?? ''); const [c, setC] = useState(x.carga ?? '');
-  const mudou = s !== (x.series ? String(x.series) : '') || r !== (x.repeticoes ?? '') || c !== (x.carga ?? '');
+  const [s, setS] = useState(x.series ? String(x.series) : ''); const [r, setR] = useState(x.repeticoes ?? ''); const [c, setC] = useState(x.carga ?? ''); const [u, setU] = useState<Unidade>(x.unidade);
+  const mudou = s !== (x.series ? String(x.series) : '') || r !== (x.repeticoes ?? '') || c !== (x.carga ?? '') || u !== x.unidade;
   return (
     <li className="py-2 space-y-1.5">
       <div className="flex items-center justify-between gap-2"><span className="min-w-0 break-words">{x.nome}</span>
         <button aria-label={`Remover ${x.nome}`} className="p-1.5 text-suave hover:text-red-400" onClick={() => confirm(`Tirar "${x.nome}" deste treino? (as cargas registradas continuam)`) && void rodar(async () => await supabase.from('workout_exercises').delete().eq('id', x.id))}><Trash2 size={14} /></button></div>
-      <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void rodar(async () => await supabase.from('workout_exercises').update({ series: s ? Number(s) : null, repeticoes: r.trim() || null, carga: c.trim() || null }).eq('id', x.id)); }}>
+      <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void rodar(async () => await supabase.from('workout_exercises').update({ series: s ? Number(s) : null, repeticoes: r.trim() || null, carga: c.trim() || null, unidade: u }).eq('id', x.id)); }}>
         <input className="campo min-w-0 flex-1 py-1.5 text-sm" type="number" min={1} max={20} placeholder="Séries" value={s} onChange={(e) => setS(e.target.value)} aria-label={`Séries de ${x.nome}`} />
         <input className="campo min-w-0 flex-1 py-1.5 text-sm" placeholder="Reps" maxLength={20} value={r} onChange={(e) => setR(e.target.value)} aria-label={`Repetições de ${x.nome}`} />
         <input className="campo min-w-0 flex-1 py-1.5 text-sm" placeholder="Carga" maxLength={20} value={c} onChange={(e) => setC(e.target.value)} aria-label={`Carga de ${x.nome}`} />
+        <select className="campo w-auto py-1.5 px-1.5 text-sm" value={u} onChange={(e) => setU(e.target.value as Unidade)} aria-label={`Unidade de ${x.nome}`}><option value="kg">kg</option><option value="placas">placas</option></select>
         <button className="btn-claro px-2.5 py-1.5 disabled:opacity-40" disabled={!mudou} aria-label={`Salvar ${x.nome}`}><Check size={15} /></button>
       </form>
     </li>
@@ -311,14 +318,14 @@ function EditarExercicio({ x, rodar }: { x: Exercicio; rodar: (fn: () => Promise
 
 function EditarFicha({ ficha, qtd, rodar, catalogo }: { ficha: Ficha; qtd: number; rodar: (fn: () => PromiseLike<{ error: unknown }>) => Promise<void>; catalogo: Catalogo[] }) {
   const [nome, setNome] = useState(''); const [series, setSeries] = useState(''); const [reps, setReps] = useState(''); const [carga, setCarga] = useState('');
-  const [grupo, setGrupo] = useState('');
+  const [grupo, setGrupo] = useState(''); const [unidade, setUnidade] = useState<Unidade>('kg');
   async function add(e?: FormEvent, escolhido?: string) {
     e?.preventDefault();
     const n = (escolhido ?? nome).trim();
     if (!n) return;
     const doCatalogo = catalogo.find((c) => c.nome.toLowerCase() === n.toLowerCase());
     await rodar(async () => await supabase.from('workout_exercises').insert({ ficha_id: ficha.id, nome: doCatalogo?.nome ?? n, exercicio_id: doCatalogo?.id ?? null,
-      series: series ? Number(series) : null, repeticoes: reps || null, carga: carga || null, ordem: qtd + 1 }));
+      series: series ? Number(series) : null, repeticoes: reps || null, carga: carga || null, unidade, ordem: qtd + 1 }));
     setNome(''); setCarga('');
   }
   const grupos = GRUPOS.filter((g) => catalogo.some((c) => c.grupo === g));
@@ -352,13 +359,16 @@ function EditarFicha({ ficha, qtd, rodar, catalogo }: { ficha: Ficha; qtd: numbe
         <input className="campo min-w-0 py-2 text-sm px-2" placeholder="Carga" value={carga} onChange={(e) => setCarga(e.target.value)} maxLength={20} />
         <button className="btn-claro px-3" aria-label="Adicionar exercício"><Plus size={15} /></button>
       </form>
+      <div className="flex items-center gap-2 text-xs text-suave">Peso em:
+        {(['kg', 'placas'] as const).map((k) => <button type="button" key={k} aria-pressed={unidade === k} onClick={() => setUnidade(k)} className={`px-2.5 py-1 rounded-full border ${unidade === k ? 'bg-destaque border-destaque text-sobre' : 'border-white/10'}`}>{k}</button>)}
+        <span>(pode deixar a carga em branco e descobrir no treino)</span></div>
       <Link to="/cadastros?aba=exercicios" className="text-xs text-suave underline">Cadastrar ou editar exercícios da lista</Link>
     </div>
   );
 }
 
 /** carga de hoje num exercício + comparação com a última vez */
-function CargaHoje({ nome, cargas, hoje, souEu, rodar }: { nome: string; cargas: Carga[]; hoje: string; souEu: boolean; rodar: (fn: () => PromiseLike<{ error: unknown }>) => Promise<void> }) {
+function CargaHoje({ nome, unidade, cargas, hoje, souEu, rodar }: { nome: string; unidade: Unidade; cargas: Carga[]; hoje: string; souEu: boolean; rodar: (fn: () => PromiseLike<{ error: unknown }>) => Promise<void> }) {
   const deHoje = cargas.find((c) => c.dia === hoje);
   const anterior = cargas.find((c) => c.dia < hoje);
   const [v, setV] = useState(deHoje ? String(Number(deHoje.carga_kg)).replace('.', ',') : '');
@@ -370,44 +380,44 @@ function CargaHoje({ nome, cargas, hoje, souEu, rodar }: { nome: string; cargas:
       return;
     }
     if (deHoje && Number(deHoje.carga_kg) === n) return;
-    await rodar(async () => await supabase.from('exercise_loads').upsert({ nome, dia: hoje, carga_kg: n }, { onConflict: 'household_id,user_id,nome,dia' }));
+    await rodar(async () => await supabase.from('exercise_loads').upsert({ nome, dia: hoje, carga_kg: n, unidade }, { onConflict: 'household_id,user_id,nome,dia' }));
   }
-  const dif = deHoje && anterior ? Number(deHoje.carga_kg) - Number(anterior.carga_kg) : null;
+  const dif = deHoje && anterior && deHoje.unidade === anterior.unidade ? Number(deHoje.carga_kg) - Number(anterior.carga_kg) : null;
   return (
     <div className="flex flex-col items-end gap-0.5 shrink-0">
       {souEu ? (
         <form onSubmit={salvar} className="flex items-center gap-1">
-          <input className="campo w-16 py-1 px-2 text-sm text-right tabular-nums" inputMode="decimal" placeholder={anterior ? String(Number(anterior.carga_kg)).replace('.', ',') : 'kg'}
-            value={v} onChange={(e) => setV(e.target.value)} onBlur={() => void salvar()} aria-label={`Carga de hoje em ${nome} (kg)`} />
-          <span className="text-xs text-suave">kg</span>
+          <input className="campo w-16 py-1 px-2 text-sm text-right tabular-nums" inputMode="decimal" placeholder={anterior ? String(Number(anterior.carga_kg)).replace('.', ',') : unidade === 'placas' ? 'pl' : 'kg'}
+            value={v} onChange={(e) => setV(e.target.value)} onBlur={() => void salvar()} aria-label={`Carga de hoje em ${nome} (${unidade})`} />
+          <span className="text-xs text-suave">{unidade === 'placas' ? 'pl' : 'kg'}</span>
         </form>
-      ) : deHoje && <span className="text-sm tabular-nums">{kg(Number(deHoje.carga_kg))}</span>}
-      {dif !== null ? <Tendencia dif={dif} /> : anterior ? <span className="text-[11px] text-suave">última: {kg(Number(anterior.carga_kg))}</span> : null}
+      ) : deHoje && <span className="text-sm tabular-nums">{kg(Number(deHoje.carga_kg), deHoje.unidade)}</span>}
+      {dif !== null ? <Tendencia dif={dif} u={unidade} /> : anterior ? <span className="text-[11px] text-suave">última: {kg(Number(anterior.carga_kg), anterior.unidade)}</span> : null}
     </div>
   );
 }
 
-function Tendencia({ dif }: { dif: number }) {
-  if (dif > 0) return <span className="text-[11px] text-emerald-400 flex items-center gap-0.5"><TrendingUp size={12} /> +{kg(dif)}</span>;
-  if (dif < 0) return <span className="text-[11px] text-amber-300 flex items-center gap-0.5"><TrendingDown size={12} /> {kg(dif)} (caiu)</span>;
+function Tendencia({ dif, u }: { dif: number; u: Unidade }) {
+  if (dif > 0) return <span className="text-[11px] text-emerald-400 flex items-center gap-0.5"><TrendingUp size={12} /> +{kg(dif, u)}</span>;
+  if (dif < 0) return <span className="text-[11px] text-amber-300 flex items-center gap-0.5"><TrendingDown size={12} /> {kg(dif, u)} (caiu)</span>;
   return <span className="text-[11px] text-suave flex items-center gap-0.5"><Minus size={12} /> igual</span>;
 }
 
 function Evolucao({ cargas, souEu, rodar, catalogo, hoje }: { cargas: Carga[]; souEu: boolean; rodar: (fn: () => PromiseLike<{ error: unknown }>) => Promise<void>; catalogo: Catalogo[]; hoje: string }) {
   const [aberto, setAberto] = useState<string | null>(null);
-  const [nome, setNome] = useState(''); const [valor, setValor] = useState(''); const [dia, setDia] = useState(hoje); const [reps, setReps] = useState('');
+  const [nome, setNome] = useState(''); const [valor, setValor] = useState(''); const [dia, setDia] = useState(hoje); const [reps, setReps] = useState(''); const [un, setUn] = useState<Unidade>('kg');
   const nomes = [...new Set(cargas.map((c) => c.nome))];
   const series = nomes.map((n) => {
     const h = cargas.filter((c) => c.nome === n).sort((a, b) => a.dia.localeCompare(b.dia));
     const v = h.map((c) => Number(c.carga_kg));
-    return { nome: n, h, primeira: v[0], ultima: v[v.length - 1], melhor: Math.max(...v), anterior: v.length > 1 ? v[v.length - 2] : null, ultimoDia: h[h.length - 1].dia };
+    return { nome: n, h, primeira: v[0], ultima: v[v.length - 1], melhor: Math.max(...v), anterior: v.length > 1 ? v[v.length - 2] : null, ultimoDia: h[h.length - 1].dia, u: h[h.length - 1].unidade };
   }).sort((a, b) => b.ultimoDia.localeCompare(a.ultimoDia));
 
   async function registrar(e: FormEvent) {
     e.preventDefault();
     const n = lerKg(valor);
     if (!nome.trim() || n === null) return;
-    await rodar(async () => await supabase.from('exercise_loads').upsert({ nome: nome.trim(), dia, carga_kg: n, repeticoes: reps ? Number(reps) : null }, { onConflict: 'household_id,user_id,nome,dia' }));
+    await rodar(async () => await supabase.from('exercise_loads').upsert({ nome: nome.trim(), dia, carga_kg: n, unidade: un, repeticoes: reps ? Number(reps) : null }, { onConflict: 'household_id,user_id,nome,dia' }));
     setValor(''); setReps('');
   }
 
@@ -421,7 +431,8 @@ function Evolucao({ cargas, souEu, rodar, catalogo, hoje }: { cargas: Carga[]; s
           <label className="block col-span-2 sm:col-span-1"><span className="rotulo">Exercício</span>
             <input className="campo" list="ex-evolucao" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={60} required placeholder="Ex.: Leg press" />
             <datalist id="ex-evolucao">{[...new Set([...nomes, ...catalogo.map((c) => c.nome)])].map((n) => <option key={n} value={n} />)}</datalist></label>
-          <label className="block"><span className="rotulo">Carga (kg)</span><input className="campo" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} required /></label>
+          <label className="block"><span className="rotulo">Carga</span><span className="flex gap-1"><input className="campo min-w-0" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} required />
+            <select className="campo w-auto px-1.5" value={un} onChange={(e) => setUn(e.target.value as Unidade)} aria-label="Unidade"><option value="kg">kg</option><option value="placas">placas</option></select></span></label>
           <label className="block"><span className="rotulo">Reps</span><input className="campo" type="number" min={1} max={100} value={reps} onChange={(e) => setReps(e.target.value)} /></label>
           <label className="block"><span className="rotulo">Dia</span><CampoData valor={dia} mudar={(v) => setDia(v)} max={hoje} required /></label>
           <button className="btn-primario"><Plus size={16} /> Anotar</button>
@@ -444,13 +455,13 @@ function Evolucao({ cargas, souEu, rodar, catalogo, hoje }: { cargas: Carga[]; s
                     : <span className="chip bg-white/5 text-suave"><Minus size={12} /> Estável</span>}
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl bg-black/30 py-2"><p className="text-[11px] text-suave">Começou com</p><p className="font-bold tabular-nums">{kg(x.primeira)}</p></div>
-                  <div className="rounded-xl bg-black/30 py-2"><p className="text-[11px] text-suave">Agora</p><p className="font-bold tabular-nums">{kg(x.ultima)}</p></div>
-                  <div className="rounded-xl bg-black/30 py-2"><p className="text-[11px] text-suave">Melhor</p><p className="font-bold tabular-nums">{kg(x.melhor)}</p></div>
+                  <div className="rounded-xl bg-black/30 py-2"><p className="text-[11px] text-suave">Começou com</p><p className="font-bold tabular-nums">{kg(x.primeira, x.u)}</p></div>
+                  <div className="rounded-xl bg-black/30 py-2"><p className="text-[11px] text-suave">Agora</p><p className="font-bold tabular-nums">{kg(x.ultima, x.u)}</p></div>
+                  <div className="rounded-xl bg-black/30 py-2"><p className="text-[11px] text-suave">Melhor</p><p className="font-bold tabular-nums">{kg(x.melhor, x.u)}</p></div>
                 </div>
                 {x.h.length > 1 && <Linha valores={x.h.map((c) => Number(c.carga_kg))} />}
                 <p className={`text-sm ${total > 0 ? 'text-emerald-400' : total < 0 ? 'text-amber-300' : 'text-suave'}`}>
-                  {total > 0 ? `+${kg(total)} desde o começo (${Math.round((total / (x.primeira || 1)) * 100)}%)` : total < 0 ? `${kg(total)} desde o começo` : 'Mesma carga do começo'}
+                  {total > 0 ? `+${kg(total, x.u)} desde o começo (${Math.round((total / (x.primeira || 1)) * 100)}%)` : total < 0 ? `${kg(total, x.u)} desde o começo` : 'Mesma carga do começo'}
                 </p>
                 <button className="text-xs text-suave underline" onClick={() => setAberto(aberto === x.nome ? null : x.nome)}>{aberto === x.nome ? 'Esconder histórico' : 'Ver histórico'}</button>
                 {aberto === x.nome && (
@@ -458,7 +469,7 @@ function Evolucao({ cargas, souEu, rodar, catalogo, hoje }: { cargas: Carga[]; s
                     {[...x.h].reverse().map((c) => (
                       <li key={c.id} className="flex items-center justify-between py-1.5">
                         <span className="text-suave">{dataCurta(c.dia)}/{c.dia.slice(2, 4)}</span>
-                        <span className="tabular-nums">{kg(Number(c.carga_kg))}{c.repeticoes ? ` × ${c.repeticoes}` : ''}</span>
+                        <span className="tabular-nums">{kg(Number(c.carga_kg), c.unidade)}{c.repeticoes ? ` × ${c.repeticoes}` : ''}</span>
                         {souEu && <button aria-label="Apagar registro" className="text-suave/50 hover:text-red-400" onClick={() => confirm('Apagar este registro de carga?') && rodar(async () => await supabase.from('exercise_loads').delete().eq('id', c.id))}><Trash2 size={13} /></button>}
                       </li>
                     ))}

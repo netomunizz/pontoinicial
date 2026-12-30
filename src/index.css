@@ -100,5 +100,7 @@ button, nav { user-select: none; }
   body.imprimir-lista * { visibility: hidden !important; }
   body.imprimir-lista .lista-impressao, body.imprimir-lista .lista-impressao * { visibility: visible !important; color: #111 !important; }
   body.imprimir-lista .lista-impressao { display: block !important; position: absolute; left: 0; top: 0; width: 100%; padding: 16px; }
-  .lista-impressao td, .lista-impressao th { padding: 4px 0; border-bottom: 1px solid #ddd; }
+  .lista-impressao td, .lista-impressao th { padding: 4px 8px; border-bottom: 1px solid #ddd; }
+  .lista-impressao td:first-child, .lista-impressao th:first-child { padding-left: 0; }
+  .lista-impressao td:last-child, .lista-impressao th:last-child { padding-right: 0; }
 }

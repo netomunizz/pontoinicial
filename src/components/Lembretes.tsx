@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { BriefcaseBusiness, Cake, CalendarHeart, ChevronDown, HandCoins, Plus, Truck } from 'lucide-react';
 import { NovoItem } from './Agenda';
 import { Dono, Marcar, dataCurta } from './ui';
+import { acontecendo, textoPeriodo } from '../lib/periodo';
 
-export interface Lembrete { chave: string; tipo: 'lembrete' | 'data' | 'aniversario' | 'empreender' | 'pedido' | 'cobrar'; ir?: string; titulo: string; dia: string; n: number; feito: boolean; dono: string; casal: boolean; marcar?: () => void }
+export interface Lembrete { chave: string; tipo: 'lembrete' | 'data' | 'aniversario' | 'empreender' | 'pedido' | 'cobrar'; ir?: string; titulo: string; dia: string; ate?: string; n: number; feito: boolean; dono: string; casal: boolean; marcar?: () => void }
 
 /** Primeiro do Início: os comuns e os do Empreender dos dois. Concluído sai da lista e vai para "Concluídos". */
 export function Lembretes({ itens: todos, hoje, uid, nomeDe, recarregar }: { itens: Lembrete[]; hoje: string; uid: string; nomeDe: (id: string) => string; recarregar: () => Promise<void> }) {
@@ -28,7 +29,8 @@ export function Lembretes({ itens: todos, hoje, uid, nomeDe, recarregar }: { ite
             <div className="flex-1 min-w-0">
               <p className={`break-words leading-snug ${x.feito ? 'line-through' : ''}`}>{x.titulo}</p>
               <p className="text-xs text-suave flex flex-wrap items-center gap-1.5">
-                <span className={x.feito ? '' : x.tipo === 'cobrar' ? 'text-amber-300' : x.n < 0 ? 'text-red-400' : x.n <= 1 ? 'text-amber-300' : ''}>{x.tipo === 'cobrar' ? `entregue ${x.n >= 0 ? 'hoje' : x.n === -1 ? 'ontem' : `há ${-x.n} dias`}, falta receber` : x.n < 0 ? `passou há ${-x.n} ${x.n === -1 ? 'dia' : 'dias'}` : x.n === 0 ? 'hoje' : x.n === 1 ? 'amanhã' : `em ${x.n} dias`} · {dataCurta(x.dia)}</span>
+                {x.ate ? <span className={x.feito ? '' : acontecendo(x.dia, x.ate, hoje) ? 'text-emerald-400' : x.ate < hoje ? 'text-red-400' : x.n <= 1 ? 'text-amber-300' : ''}>{textoPeriodo(x.dia, x.ate, hoje)} · {dataCurta(x.dia)} a {dataCurta(x.ate)}</span>
+                : <span className={x.feito ? '' : x.tipo === 'cobrar' ? 'text-amber-300' : x.n < 0 ? 'text-red-400' : x.n <= 1 ? 'text-amber-300' : ''}>{x.tipo === 'cobrar' ? `entregue ${x.n >= 0 ? 'hoje' : x.n === -1 ? 'ontem' : `há ${-x.n} dias`}, falta receber` : x.n < 0 ? `passou há ${-x.n} ${x.n === -1 ? 'dia' : 'dias'}` : x.n === 0 ? 'hoje' : x.n === 1 ? 'amanhã' : `em ${x.n} dias`} · {dataCurta(x.dia)}</span>}
                 {(x.tipo === 'empreender' || x.tipo === 'pedido' || x.tipo === 'cobrar') && <span className="inline-flex items-center gap-1">{x.tipo === 'pedido' ? <Truck size={12} /> : <BriefcaseBusiness size={12} />} Empreender</span>}
                 {x.tipo !== 'aniversario' && <Dono casal={x.casal} userId={x.dono} uid={uid} nomeDe={nomeDe} />}</p>
             </div>

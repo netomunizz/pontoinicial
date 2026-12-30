@@ -11,7 +11,8 @@ import { custoDoPeriodo } from '../lib/custo';
 import { buscarLigadas, CAMPOS_CONTA } from '../lib/buscarContas';
 import { ParcelasDoCusto } from '../components/CustoMes';
 import { mensagemErro, useSessao } from '../lib/sessao';
-import { comAnos, diaNoMes, diasAte, inicioSemana, isoLocal, juntosDesde, tempoEntre, mesDoDinheiro, proximaData, somarDias, ultimoDiaMes } from '../lib/datas';
+import { ocorrencia } from '../lib/periodo';
+import { comAnos, diaNoMes, diasAte, inicioSemana, isoLocal, juntosDesde, tempoEntre, mesDoDinheiro, somarDias, ultimoDiaMes } from '../lib/datas';
 import { contar, percentual } from '../lib/indicadores';
 import { caminho } from '../lib/constancia';
 import { percepcoes } from '../lib/percepcoes';
@@ -30,7 +31,7 @@ import { emQuantos, jaFalei, naHora, quanto, vezes, type DataCliente } from '../
 import { aEntregar, pagamento, type Venda } from '../lib/vendas';
 import { Lembretes, type Lembrete } from '../components/Lembretes';
 
-interface ItemAgenda { id: string; user_id: string; compartilhado: boolean; tipo: 'lembrete' | 'data'; titulo: string; dia: string; repete_anual: boolean; feito_em: string | null; aniversario_de?: string | null }
+interface ItemAgenda { id: string; user_id: string; compartilhado: boolean; tipo: 'lembrete' | 'data'; titulo: string; dia: string; repete_anual: boolean; feito_em: string | null; aniversario_de?: string | null; ate?: string | null }
 interface Cartao { cartao_id: string; nome: string; user_id: string; compartilhada: boolean; dia_vencimento: number | null }
 interface Peso { user_id: string; dia: string; peso_kg: number | string }
 interface CheckinAno { user_id: string; dia: string; treino: boolean | null; treino_tipo: string | null; cardio: boolean | null; cardio_tipo: string | null; cardios?: { tipo: string; minutos: number | null }[]; dieta: string | null }
@@ -168,10 +169,10 @@ export function Painel() {
     const out: Lembrete[] = [];
     const mais30 = somarDias(hoje, -30), agora = () => new Date().toISOString();
     for (const a of agenda) {
-      const dia = proximaData(a.dia, a.repete_anual, hoje), n = diasAte(hoje, dia);
+      const { inicio: dia, fim } = ocorrencia(a.dia, a.ate, a.repete_anual, hoje), n = diasAte(hoje, dia);
       if (a.feito_em && a.feito_em.slice(0, 10) < mais30) continue;
-      if (!a.feito_em && (n > 20 || (n < 0 && a.tipo === 'data'))) continue;
-      out.push({ chave: a.id, tipo: a.tipo, titulo: a.repete_anual ? comAnos(a.titulo, a.dia, dia) : a.titulo, dia, n, feito: !!a.feito_em, dono: a.user_id, casal: a.compartilhado,
+      if (!a.feito_em && (n > 20 || (diasAte(hoje, fim ?? dia) < 0 && a.tipo === 'data'))) continue;
+      out.push({ chave: a.id, tipo: a.tipo, titulo: a.repete_anual ? comAnos(a.titulo, a.dia, dia) : a.titulo, dia, ate: fim ?? undefined, n, feito: !!a.feito_em, dono: a.user_id, casal: a.compartilhado,
         marcar: a.tipo === 'lembrete' ? () => void rodar(async () => await supabase.from('agenda').update({ feito_em: a.feito_em ? null : new Date().toISOString() }).eq('id', a.id)) : undefined });
     }
     for (const m of membros) {

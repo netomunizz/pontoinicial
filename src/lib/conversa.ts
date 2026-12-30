@@ -48,7 +48,7 @@ export const TEMAS: Tema[] = [
   { chave: 'checkin', palavras: /\b(check ?in|dieta|agua|calorias?|kcal|feriado|academia)\b/,
     texto: 'O check-in fica na tela Check-in: treino, cardio, dieta, calorias e água, e cada toque já salva. "Hoje foi igual ao de costume?" registra tudo de uma vez. Dá para lançar vários dias e marcar feriado ou academia fechada. No chat: "treinei, 30 min de bike e bebi 2 litros".' },
   { chave: 'saude', palavras: /\b(treino|treinos|ficha|fichas|exercicio|exercicios|carga|cargas|peso|saude|cardio)\b/,
-    texto: 'Na tela Saúde ficam o treino de hoje e as fichas, a evolução das cargas por exercício e o peso. Exercícios e tipos de cardio se cadastram em Cadastros. No topo aparecem as calorias gastas na semana (treino + cardio) e as da semana passada.' },
+    texto: 'Na tela Saúde ficam o treino de hoje e as fichas, a evolução das cargas por exercício e o peso. Exercícios e tipos de cardio se cadastram em Cadastros. No topo aparecem as calorias gastas na semana (treino + cardio) e as da semana passada. Na academia, toque em "Começar treino": um exercício por vez, o peso em kg ou placas (pode deixar em branco na primeira vez), "Série feita" e o descanso conta sozinho. No fim ele mostra se você evoluiu e já marca o treino no check-in.' },
   { chave: 'estudos', palavras: /\b(estud\w*|materia|materias|cronometr\w*)\b/,
     texto: 'Na tela Estudos você liga o cronômetro, escolhe a matéria e salva. Esqueceu de cronometrar? Informe os minutos. Matéria pode ser só sua ou dos dois. No chat: "estudei inglês 40 min".' },
   { chave: 'metas', palavras: /\b(meta|metas|objetivo|objetivos)\b/,
