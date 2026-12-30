@@ -21,6 +21,7 @@ import { Ritual } from '../components/Ritual';
 import { NovoValor } from '../components/ValeAte';
 import type { Agua, Checkin } from '../lib/tipos';
 import { brl, centavos } from '../lib/dinheiro';
+import { perguntarJuros } from '../lib/juros';
 import { nDeN, resumo, somaSaldos, type ContaPagar, type Lancamento, type ParcelaMes, type Saldo } from '../lib/financas';
 import { Abas, Marcar } from '../components/ui';
 import { confirmarValorVariavel } from '../components/Escolhas';
@@ -150,7 +151,13 @@ export function Painel() {
       const chave = `f${f.cartao_id}${f.competencia}`;
       out.push({ chave, tipo: 'fatura', titulo: `Fatura ${k.nome}`, dia, valor: centavos(f.restante), userId: k.user_id, casal: true,
         feito: false, marcar: () => setPagando(pagando === chave ? null : chave),
-        pagar: (conta) => { setPagando(null); void rodar(() => supabase.rpc('pagar_fatura', { p_cartao: f.cartao_id, p_competencia: f.competencia, p_conta: conta, p_dia: hoje })); } });
+        pagar: (conta) => {
+          const valor = centavos(f.restante), j = conta ? perguntarJuros(valor, dia, hoje) : 0;
+          if (j === null) return;
+          setPagando(null);
+          void rodar(() => j ? supabase.rpc('pagar_fatura_juros', { p_cartao: f.cartao_id, p_competencia: f.competencia, p_conta: conta, p_pago: (valor + j) / 100, p_dia: hoje })
+            : supabase.rpc('pagar_fatura', { p_cartao: f.cartao_id, p_competencia: f.competencia, p_conta: conta, p_dia: hoje }));
+        } });
     }
     return out.sort((x, y) => Number(x.feito) - Number(y.feito) || x.dia.localeCompare(y.dia));
     // eslint-disable-next-line react-hooks/exhaustive-deps

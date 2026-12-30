@@ -1,7 +1,8 @@
 import { useAoMudar } from '../lib/eventos';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { ChevronLeft, ChevronRight, Nfc, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
-import { mesDoDinheiro } from '../lib/datas';
+import { diaNoMes, mesDoDinheiro } from '../lib/datas';
+import { perguntarJuros, textoJuros } from '../lib/juros';
 import { supabase } from '../lib/supabase';
 import { mensagemErro } from '../lib/sessao';
 import { brl, centavos } from '../lib/dinheiro';
@@ -216,8 +217,13 @@ export function Cartoes({ usaveis, cats, membros, hoje, nomeDe, enviar }: {
                     {total > 0 && (paga || pago > 0
                       ? <button className="btn-claro px-3 py-1.5 text-sm" onClick={() => confirm('Desfazer o pagamento desta fatura? O dinheiro volta para a conta.')
                           && env(() => supabase.rpc('desfazer_fatura', { p_cartao: c.cartao_id, p_competencia: comp }), 'Pagamento desfeito: a fatura voltou a ficar aberta.')}><Undo2 size={14} /> Desfazer pagamento</button>
-                      : <button className="btn-primario px-4 py-1.5 text-sm" onClick={() => env(() => supabase.rpc('pagar_fatura', { p_cartao: c.cartao_id, p_competencia: comp, p_conta: descontar || null, p_dia: hoje }),
-                          descontar ? `Fatura paga: ${brl(restante)} saiu de ${usaveis.find((x) => x.conta_id === descontar)?.nome ?? 'conta'}.` : 'Fatura marcada como paga por fora (nenhum saldo mudou).')}>Pagar {brl(restante)}</button>)}
+                      : <button className="btn-primario px-4 py-1.5 text-sm" onClick={() => {
+                          const j = descontar ? perguntarJuros(restante, diaNoMes(comp.slice(0, 7), c.dia_vencimento ?? 31), hoje) : 0;
+                          if (j === null) return;
+                          env(() => j ? supabase.rpc('pagar_fatura_juros', { p_cartao: c.cartao_id, p_competencia: comp, p_conta: descontar, p_pago: (restante + j) / 100, p_dia: hoje })
+                            : supabase.rpc('pagar_fatura', { p_cartao: c.cartao_id, p_competencia: comp, p_conta: descontar || null, p_dia: hoje }),
+                          descontar ? `Fatura paga: ${brl(restante + j)} saiu de ${usaveis.find((x) => x.conta_id === descontar)?.nome ?? 'conta'}${j ? ` (${brl(restante)} da fatura${textoJuros(j)})` : ''}.` : 'Fatura marcada como paga por fora (nenhum saldo mudou).');
+                        }}>Pagar {brl(restante)}</button>)}
                   </div>
                 </div>
               </section>

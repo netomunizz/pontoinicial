@@ -15,6 +15,7 @@ import { EscolheFornecedor, SeletorCategoria, confirmarValorVariavel } from './E
 import { Abas, Marcar, dataCurta } from './ui';
 import { linhasContas, textoContas } from '../lib/exportarContas';
 import { mesAno } from '../lib/eventos';
+import { perguntarJuros, textoJuros } from '../lib/juros';
 
 const ICONES: [RegExp, LucideIcon][] = [[/moradia|casa/i, House], [/assinatura/i, Tv], [/ve[ií]culo|moto|carro/i, Bike], [/sa[uú]de|corpo/i, HeartPulse], [/compra/i, ShoppingBag],
   [/confeitaria/i, Cake], [/lazer/i, PartyPopper], [/investimento/i, TrendingUp], [/d[ií]vida|empr[eé]stimo/i, Landmark]];
@@ -131,8 +132,13 @@ export function ContasPagar({ itens, parcelas, usaveis, cats, hoje, de, ate, noP
   async function alternar(i: ItemPagar) {
     if (i.fatura) {
       const p = { p_cartao: i.fatura.cartao_id, p_competencia: i.fatura.competencia };
-      if (i.status === 'pendente') return enviar(() => supabase.rpc('pagar_fatura', { ...p, p_conta: descontar || null, p_dia: hoje }),
-        nomeConta ? `Fatura paga: ${brl(i.valor)} saiu de ${nomeConta}. O cartão já mostra como paga.` : 'Fatura marcada como paga por fora (nenhum saldo mudou).');
+      if (i.status === 'pendente') {
+        const j = descontar ? perguntarJuros(i.valor, i.vencimento, hoje) : 0;
+        if (j === null) return;
+        return enviar(() => j ? supabase.rpc('pagar_fatura_juros', { ...p, p_conta: descontar, p_pago: (i.valor + j) / 100, p_dia: hoje })
+          : supabase.rpc('pagar_fatura', { ...p, p_conta: descontar || null, p_dia: hoje }),
+        nomeConta ? `Fatura paga: ${brl(i.valor + j)} saiu de ${nomeConta}${j ? ` (${brl(i.valor)} da fatura${textoJuros(j)})` : ''}. O cartão já mostra como paga.` : 'Fatura marcada como paga por fora (nenhum saldo mudou).');
+      }
       if (confirm('Desfazer o pagamento desta fatura? O dinheiro volta para a conta.')) void enviar(() => supabase.rpc('desfazer_fatura', p), 'Pagamento desfeito: a fatura voltou a ficar aberta.');
       return;
     }
