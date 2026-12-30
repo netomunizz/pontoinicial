@@ -192,7 +192,7 @@ export function Painel() {
     for (const v of [...abertos, ...entregues]) {
       const cli = emp.clientes.find((c) => c.id === v.cliente_id)?.nome, feito = v.status === 'entregue';
       const oque = (v.venda_itens ?? []).map((i) => i.nome).join(', ');
-      out.push({ chave: `v${v.id}`, tipo: 'pedido', titulo: `${v.entrega_tipo === 'delivery' ? 'Entregar' : 'Retirada'}: ${[cli, oque].filter(Boolean).join(' – ') || 'pedido'}`, dia: v.entrega!, n: diasAte(hoje, v.entrega!), feito, dono: v.dono_id, casal: false,
+      out.push({ chave: `v${v.id}`, tipo: 'pedido', titulo: `${v.entrega_tipo === 'delivery' ? 'Entregar' : v.entrega_tipo === 'retirada' ? 'Retirada' : 'Pedido'}: ${[cli, oque].filter(Boolean).join(' – ') || 'pedido'}`, dia: v.entrega!, n: diasAte(hoje, v.entrega!), feito, dono: v.dono_id, casal: false,
         marcar: () => void rodar(async () => await supabase.from('vendas').update(feito ? { status: 'pronto', entregue_em: null } : { status: 'entregue', entregue_em: hoje }).eq('id', v.id)) });
     }
     return out.sort((x, y) => x.dia.localeCompare(y.dia));

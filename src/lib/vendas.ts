@@ -6,7 +6,7 @@ export interface Item { produto_id: string | null; nome: string; valor: number |
 export interface Venda {
   id: string; dono_id: string; cliente_id: string | null; dia: string; entrega: string | null; descricao: string | null;
   acrescimo: number | string; desconto: number | string; total: number | string; status: Status;
-  entrega_tipo: 'retirada' | 'delivery'; taxa_entrega: number | string; entrega_paga: 'junto' | 'motoboy';
+  entrega_tipo: 'definir' | 'retirada' | 'delivery'; taxa_entrega: number | string; entrega_paga: 'junto' | 'motoboy';
   entregue_em: string | null; recebido_em: string | null; forma: string | null; venda_itens?: Item[];
 }
 export interface Cliente { id: string; dono_id: string; nome: string; telefone: string | null; obs: string | null }

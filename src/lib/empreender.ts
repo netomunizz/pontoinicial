@@ -1,8 +1,9 @@
 // Datas de clientes: aniversário (todo ano), bebê (todo mês até 1 ano, depois todo ano) e outras.
-import { diaNoMes, diasAte } from './datas';
+import { diaNoMes, diasAte, somarDias } from './datas';
 
 export interface DataCliente {
   id: string; nome: string; tipo: 'aniversario' | 'bebe' | 'outra'; ocasiao: string | null; dia: string; com_ano: boolean; repete: boolean; telefone: string | null;
+  a_cada?: 'ano' | 'mes' | 'semana';
   comprou: 'pessoa' | 'parente' | 'ninguem'; comprador_nome: string | null; comprador_relacao: string | null; comprador_telefone: string | null; pedido: string | null; avisar_dias: number; falado_ate: string | null;
 }
 export interface Tarefa { id: string; titulo: string; dia: string | null; feito_em: string | null }
@@ -11,21 +12,27 @@ export interface Vez { dia: string; meses: number }
 const somarMeses = (dia: string, n: number) => { const [a, m, d] = dia.split('-').map(Number), t = a * 12 + m - 1 + n; return diaNoMes(`${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`, d); };
 
 /** A próxima vez (hoje conta) e a última que passou. */
-export function vezes(x: Pick<DataCliente, 'tipo' | 'dia' | 'repete'>, hoje: string): { proxima: Vez | null; ultima: Vez | null } {
+export function vezes(x: Pick<DataCliente, 'tipo' | 'dia' | 'repete' | 'a_cada'>, hoje: string): { proxima: Vez | null; ultima: Vez | null } {
   if (!x.repete) { const v = { dia: x.dia, meses: 0 }; return x.dia >= hoje ? { proxima: v, ultima: null } : { proxima: null, ultima: v }; }
-  const passos = (n: number) => (x.tipo === 'bebe' && n <= 12 ? n : x.tipo === 'bebe' ? (n - 11) * 12 : n * 12);
+  const cada = x.tipo === 'outra' ? x.a_cada ?? 'ano' : 'ano';
+  if (cada === 'semana') {
+    const k = x.dia >= hoje ? 0 : Math.ceil(diasAte(x.dia, hoje) / 7);
+    const em = (n: number): Vez => ({ dia: somarDias(x.dia, n * 7), meses: 0 });
+    return { proxima: em(k), ultima: k > 0 ? em(k - 1) : null };
+  }
+  const passos = (n: number) => (cada === 'mes' ? n : x.tipo === 'bebe' && n <= 12 ? n : x.tipo === 'bebe' ? (n - 11) * 12 : n * 12);
   let n = x.dia >= hoje && x.tipo !== 'bebe' ? 0 : 1;
   // pula direto para perto de hoje
   const anos = Number(hoje.slice(0, 4)) - Number(x.dia.slice(0, 4)) - 2;
-  if (anos > 1) n = x.tipo === 'bebe' ? anos + 11 : anos;
+  if (anos > 1) n = cada === 'mes' ? anos * 12 : x.tipo === 'bebe' ? anos + 11 : anos;
   while (somarMeses(x.dia, passos(n)) < hoje) n++;
   const v = (k: number): Vez => ({ dia: somarMeses(x.dia, passos(k)), meses: passos(k) });
   return { proxima: v(n), ultima: n > 1 ? v(n - 1) : null };
 }
 
 /** "7 anos", "5 meses", "1 ano"; sem o ano de nascimento, vazio. */
-export function quanto(x: Pick<DataCliente, 'com_ano' | 'repete'>, v: Vez | null): string {
-  if (!v || !x.com_ano || !x.repete || !v.meses) return '';
+export function quanto(x: Pick<DataCliente, 'com_ano' | 'repete' | 'a_cada'>, v: Vez | null): string {
+  if (!v || !x.com_ano || !x.repete || !v.meses || (x.a_cada && x.a_cada !== 'ano')) return '';
   if (v.meses < 12) return v.meses === 1 ? '1 mês' : `${v.meses} meses`;
   const a = v.meses / 12;
   return a === 1 ? '1 ano' : `${a} anos`;

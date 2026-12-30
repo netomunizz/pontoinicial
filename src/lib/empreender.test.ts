@@ -43,3 +43,21 @@ describe('aniversário e outras datas', () => {
     expect(telefoneBr(soNumeros('(11) 90000-0000'))).toBe('(11) 90000-0000'); expect(telefoneBr('5511900000000')).toBe('(11) 90000-0000');
   });
 });
+
+describe('datas que repetem todo mês ou toda semana', () => {
+  const base = { tipo: 'outra' as const, repete: true };
+  it('todo mês', () => {
+    const r = vezes({ ...base, dia: '2026-10-31', a_cada: 'mes' }, '2027-02-10');
+    expect(r.proxima?.dia).toBe('2027-02-28');
+    expect(r.ultima?.dia).toBe('2027-01-31');
+  });
+  it('toda semana', () => {
+    const r = vezes({ ...base, dia: '2027-01-04', a_cada: 'semana' }, '2027-01-20');
+    expect(r.proxima?.dia).toBe('2027-01-25');
+    expect(r.ultima?.dia).toBe('2027-01-18');
+    expect(vezes({ ...base, dia: '2027-01-04', a_cada: 'semana' }, '2027-01-18').proxima?.dia).toBe('2027-01-18');
+  });
+  it('todo ano continua igual', () => {
+    expect(vezes({ ...base, dia: '2020-03-10', a_cada: 'ano' }, '2027-01-01').proxima?.dia).toBe('2027-03-10');
+  });
+});

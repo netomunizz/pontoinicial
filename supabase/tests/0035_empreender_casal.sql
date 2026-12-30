@@ -57,7 +57,7 @@ do $$ declare v uuid; c uuid := (select id from public.clientes where nome = 'Cl
   perform public.desfazer_recebimento(v);
   if (select count(*) from public.transactions where conta_id = conta and estornado_em is null) <> 0 then raise exception 'FALHA: desfazer devia estornar as 3'; end if;
   -- cliente paga direto ao motoboy: só entra o produto
-  v := public.salvar_venda(v, null, c, null, '2027-01-08', null, 0, 0, '[{"nome":"Bolo","valor":100,"qtd":1}]'::jsonb, 'delivery', 10, 'motoboy');
+  perform public.definir_entrega(v, 'delivery', 10, 'motoboy');
   perform public.receber_venda(v, conta, 'pix', '2027-01-08');
   if (select count(*) from public.transactions where conta_id = conta and estornado_em is null) <> 1 then raise exception 'FALHA: motoboy pago pelo cliente devia lançar só o produto'; end if;
   perform public.desfazer_recebimento(v);

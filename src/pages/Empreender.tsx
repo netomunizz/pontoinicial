@@ -109,7 +109,8 @@ export function Empreender() {
       )}
       {pronto && aba === 'tarefas' && <Tarefas itens={tarefas} hoje={hoje} rodar={rodar} dono={dono ?? uid} />}
       {pronto && aba === 'pedidos' && <Pedidos {...base} vendas={doDono(vendas)} clientes={clientes} produtos={produtos} contas={contas} />}
-      {pronto && aba === 'clientes' && <Clientes {...base} clientes={doDono(clientes)} vendas={vendas} tarefas={tarefasTodas} />}
+      {pronto && aba === 'clientes' && <Clientes {...base} clientes={doDono(clientes)} vendas={vendas} tarefas={tarefasTodas} datas={datasTodas as never}
+        novaData={(c, fechar, item) => <FormData hoje={hoje} rodar={rodar} fechar={fechar} dono={c.dono_id} cliente={c} item={item} />} />}
       {pronto && aba === 'produtos' && <Produtos {...base} produtos={doDono(produtos)} />}
       {pronto && aba === 'negocio' && <Negocios {...base} negocios={negocios} vendas={doDono(vendas)} clientes={clientes} cats={cats} />}
     </div>
@@ -179,23 +180,24 @@ function Escolha<T extends string>({ nome, itens, atual, mudar }: { nome: string
   );
 }
 
-function FormData({ hoje, item, rodar, fechar, dono }: { hoje: string; item?: DataCliente; rodar: Rodar; fechar: () => void; dono: string }) {
+export function FormData({ hoje, item, rodar, fechar, dono, cliente }: { hoje: string; item?: DataCliente; rodar: Rodar; fechar: () => void; dono: string; cliente?: { id: string; nome: string; telefone: string | null } }) {
   const ini = item && item.tipo === 'aniversario' && item.com_ano ? vezes(item, hoje).ultima : null;
-  const [tipo, setTipo] = useState<DataCliente['tipo']>(item?.tipo ?? 'aniversario');
-  const [nome, setNome] = useState(item?.nome ?? '');
+  const [tipo, setTipo] = useState<DataCliente['tipo']>(item?.tipo ?? (cliente ? 'outra' : 'aniversario'));
+  const [nome, setNome] = useState(item?.nome ?? cliente?.nome ?? '');
   const [d, setD] = useState(item ? Number(item.dia.slice(8)) : 0), [m, setM] = useState(item ? Number(item.dia.slice(5, 7)) : 0);
   const [idade, setIdade] = useState(ini ? String(ini.meses / 12) : '');
   const [dia, setDia] = useState(item && item.tipo !== 'aniversario' ? item.dia : '');
   const [ocasiao, setOcasiao] = useState(item?.ocasiao ?? ''); const [repete, setRepete] = useState(item?.repete ?? true);
+  const [aCada, setACada] = useState<'ano' | 'mes' | 'semana'>(item?.a_cada ?? 'ano');
   const [comprou, setComprou] = useState<DataCliente['comprou']>(item?.comprou ?? 'pessoa');
-  const [tel, setTel] = useState(item?.telefone ? telefoneBr(item.telefone) : '');
+  const [tel, setTel] = useState(item?.telefone ? telefoneBr(item.telefone) : cliente?.telefone ? telefoneBr(cliente.telefone) : '');
   const [cNome, setCNome] = useState(item?.comprador_nome ?? ''); const [cRel, setCRel] = useState(item?.comprador_relacao ?? ''); const [cTel, setCTel] = useState(item?.comprador_telefone ? telefoneBr(item.comprador_telefone) : '');
   const [pedido, setPedido] = useState(item?.pedido ?? ''); const [avisar, setAvisar] = useState(item?.avisar_dias ?? 15);
   const [erro, setErro] = useState(''); const [salvando, setSalvando] = useState(false);
 
   const anos = idade.trim() === '' ? null : Number(idade);
   const quando = tipo === 'aniversario' ? (d && m && (anos === null || (Number.isInteger(anos) && anos >= 0 && anos <= 120)) ? nascimento(m, d, anos, hoje) : '') : dia;
-  const previa = quando && !(tipo === 'bebe' && quando > hoje) ? { tipo, dia: quando, repete: tipo !== 'outra' || repete, com_ano: tipo !== 'aniversario' || anos !== null } : null;
+  const previa = quando && !(tipo === 'bebe' && quando > hoje) ? { tipo, dia: quando, repete: tipo !== 'outra' || repete, a_cada: tipo === 'outra' ? aCada : 'ano', com_ano: tipo !== 'aniversario' || anos !== null } : null;
   const pv = previa && vezes(previa, hoje).proxima;
 
   async function salvar(e: FormEvent) {
@@ -209,7 +211,8 @@ function FormData({ hoje, item, rodar, fechar, dono }: { hoje: string; item?: Da
     if (comprou === 'parente' && !cNome.trim()) return setErro('Escreva o nome de quem comprou.');
     if ([t1, comprou === 'parente' ? t2 : ''].some((t) => t && (t.length < 8 || t.length > 13))) return setErro('Confira o número: com DDD, ex.: (11) 90000-0000.');
     const parente = comprou === 'parente';
-    const dados = { nome: nome.trim(), tipo, ocasiao: tipo === 'outra' ? ocasiao.trim() : null, dia: quando, com_ano: tipo !== 'aniversario' || anos !== null, repete: tipo !== 'outra' || repete, telefone: t1 || null, comprou,
+    const dados = { nome: nome.trim(), tipo, ocasiao: tipo === 'outra' ? ocasiao.trim() : null, dia: quando, com_ano: tipo !== 'aniversario' || anos !== null, repete: tipo !== 'outra' || repete, a_cada: tipo === 'outra' && repete ? aCada : 'ano', telefone: t1 || null, comprou,
+      ...(cliente && !item ? { cliente_id: cliente.id } : {}),
       dono_id: dono, comprador_nome: parente ? cNome.trim() : null, comprador_relacao: parente ? cRel.trim() || null : null, comprador_telefone: parente ? t2 || null : null, pedido: pedido.trim() || null, avisar_dias: avisar,
       // mudou a data: volta a lembrar
       ...(item && item.dia !== quando ? { falado_ate: null } : {}) };
@@ -238,7 +241,8 @@ function FormData({ hoje, item, rodar, fechar, dono }: { hoje: string; item?: Da
         <>
           <label className="block"><span className="rotulo">Que data é essa?</span><input className="campo" placeholder="Ex.: Casamento, formatura" value={ocasiao} maxLength={60} onChange={(e) => setOcasiao(e.target.value)} /></label>
           <label className="block"><span className="rotulo">Data</span><CampoData valor={dia} mudar={setDia} required /></label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={repete} onChange={(e) => setRepete(e.target.checked)} className="accent-destaque size-5 shrink-0" /> Repete todo ano</label>
+          <Escolha nome="Repete?" itens={[['nao', 'Não repete'], ['ano', 'Todo ano'], ['mes', 'Todo mês'], ['semana', 'Toda semana']] as const} atual={repete ? aCada : 'nao'}
+            mudar={(x) => { if (x === 'nao') setRepete(false); else { setRepete(true); setACada(x); if (x === 'semana' && avisar > 6) setAvisar(1); if (x === 'mes' && avisar > 27) setAvisar(3); } }} />
         </>
       )}
       {previa && pv && <p role="status" className="text-sm text-suave">Próxima: <b className="text-tinta">{pv.dia.split('-').reverse().join('/')}{quanto(previa, pv) && `, ${quanto(previa, pv)}`}</b>.{tipo === 'bebe' && pv.meses <= 12 && ' Lembro todo mês até fazer 1 ano; depois, uma vez por ano.'}</p>}
@@ -253,7 +257,7 @@ function FormData({ hoje, item, rodar, fechar, dono }: { hoje: string; item?: Da
       )}
       <label className="block"><span className="rotulo">{comprou === 'parente' ? `Número ${tipo === 'bebe' ? 'da família' : 'da pessoa'} (opcional)` : 'Número'}</span><input className="campo" type="tel" inputMode="tel" placeholder="(11) 90000-0000" value={tel} maxLength={20} onChange={(e) => setTel(e.target.value)} /></label>
       <label className="block"><span className="rotulo">O que comprou ou anotação (opcional)</span><textarea className="campo" rows={2} maxLength={300} placeholder="Ex.: bolo de 2 kg, tema safári" value={pedido} onChange={(e) => setPedido(e.target.value)} /></label>
-      <label className="block"><span className="rotulo">Me lembrar</span><select className="campo" value={avisar} onChange={(e) => setAvisar(Number(e.target.value))}>{[...new Set([0, 3, 7, 15, 30, avisar])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n ? `${n} dias antes` : 'no dia'}</option>)}</select></label>
+      <label className="block"><span className="rotulo">Me lembrar</span><select className="campo" value={avisar} onChange={(e) => setAvisar(Number(e.target.value))}>{[...new Set([0, 1, 3, 7, 15, 30, avisar])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n ? `${n} dias antes` : 'no dia'}</option>)}</select></label>
       {erro && <p role="alert" className="text-sm text-red-400">{erro}</p>}
       <div className="flex gap-2"><button className="btn-primario" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button><button type="button" className="btn-claro" onClick={fechar}>Cancelar</button></div>
     </form>
