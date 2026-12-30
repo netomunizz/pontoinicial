@@ -1,0 +1,28 @@
+name: Vigia
+
+on:
+  schedule:
+    - cron: '17 */4 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Login responde
+        env:
+          URL: ${{ vars.VITE_SUPABASE_URL }}
+          KEY: ${{ vars.VITE_SUPABASE_KEY }}
+        run: |
+          set -u
+          for i in 1 2 3 4 5; do
+            c=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H "apikey: $KEY" "$URL/auth/v1/health" || true)
+            echo "tentativa $i: $c"
+            [ "$c" = 200 ] && exit 0
+            sleep 60
+          done
+          echo "::error::Servidor sem resposta"
+          exit 1
