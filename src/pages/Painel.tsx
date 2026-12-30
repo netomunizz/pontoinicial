@@ -26,7 +26,7 @@ import { Abas, Marcar } from '../components/ui';
 import { confirmarValorVariavel } from '../components/Escolhas';
 import { diasParaAniversario } from '../components/Agenda';
 import { emQuantos, jaFalei, naHora, quanto, vezes, type DataCliente } from '../lib/empreender';
-import { aEntregar, type Venda } from '../lib/vendas';
+import { aEntregar, pagamento, type Venda } from '../lib/vendas';
 import { Lembretes, type Lembrete } from '../components/Lembretes';
 
 interface ItemAgenda { id: string; user_id: string; compartilhado: boolean; tipo: 'lembrete' | 'data'; titulo: string; dia: string; repete_anual: boolean; feito_em: string | null; aniversario_de?: string | null }
@@ -102,7 +102,7 @@ export function Painel() {
     // Empreender dos dois: datas de clientes, tarefas e pedidos para entregar (se a tabela ainda não existir, só não aparece)
     const [ed, et, ev, ec] = await Promise.all([
       supabase.from('empreender_datas').select('*'), supabase.from('empreender_tarefas').select('id,titulo,dia,feito_em,dono_id,user_id,cliente_id').not('dia', 'is', null),
-      supabase.from('vendas').select('*,venda_itens(produto_id,nome,valor,qtd)').or(`status.neq.entregue,entregue_em.gte.${somarDias(hoje, -7)}`).not('entrega', 'is', null),
+      supabase.from('vendas').select('*,venda_itens(produto_id,nome,valor,qtd)').or(`status.neq.entregue,entregue_em.gte.${somarDias(hoje, -7)},recebido_em.is.null`),
       supabase.from('clientes').select('id,nome'),
     ]);
     setEmp({ datas: (ed.data ?? []) as never, tarefas: (et.data ?? []) as never, vendas: (ev.data ?? []) as never, clientes: ec.data ?? [] });
@@ -188,12 +188,17 @@ export function Painel() {
       out.push({ chave: `t${t.id}`, tipo: 'empreender', titulo: cli ? `${t.titulo} (${cli})` : t.titulo, dia: t.dia!, n, feito: !!t.feito_em, dono: t.dono_id ?? t.user_id, casal: false,
         marcar: () => void rodar(async () => await supabase.from('empreender_tarefas').update({ feito_em: t.feito_em ? null : agora() }).eq('id', t.id)) });
     }
-    const abertos = aEntregar(emp.vendas, hoje, somarDias(hoje, 20)).map((x) => x.v), entregues = emp.vendas.filter((v) => v.status === 'entregue');
+    const abertos = aEntregar(emp.vendas, hoje, somarDias(hoje, 20)).map((x) => x.v), entregues = emp.vendas.filter((v) => v.status === 'entregue' && v.entrega && (v.entregue_em ?? '') >= somarDias(hoje, -7));
     for (const v of [...abertos, ...entregues]) {
       const cli = emp.clientes.find((c) => c.id === v.cliente_id)?.nome, feito = v.status === 'entregue';
       const oque = (v.venda_itens ?? []).map((i) => i.nome).join(', ');
       out.push({ chave: `v${v.id}`, tipo: 'pedido', titulo: `${v.entrega_tipo === 'delivery' ? 'Entregar' : v.entrega_tipo === 'retirada' ? 'Retirada' : 'Pedido'}: ${[cli, oque].filter(Boolean).join(' – ') || 'pedido'}`, dia: v.entrega!, n: diasAte(hoje, v.entrega!), feito, dono: v.dono_id, casal: false,
         marcar: () => void rodar(async () => await supabase.from('vendas').update(feito ? { status: 'pronto', entregue_em: null } : { status: 'entregue', entregue_em: hoje }).eq('id', v.id)) });
+    }
+    // entregue e ainda não pago: cobrar até tocar em Receber (no Empreender)
+    for (const v of emp.vendas.filter((x) => x.status === 'entregue' && !x.recebido_em)) {
+      const cli = emp.clientes.find((c) => c.id === v.cliente_id)?.nome, dia = v.entregue_em ?? v.entrega ?? v.dia;
+      out.push({ chave: `c${v.id}`, tipo: 'cobrar', titulo: `Cobrar ${cli ?? 'pedido'}: ${brl(pagamento(v).clientePaga)}`, dia, n: diasAte(hoje, dia), feito: false, dono: v.dono_id, casal: false, ir: '/empreender' });
     }
     return out.sort((x, y) => x.dia.localeCompare(y.dia));
     // eslint-disable-next-line react-hooks/exhaustive-deps
