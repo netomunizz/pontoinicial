@@ -16,6 +16,7 @@ import type { Limite } from './Cartoes';
 import { EscolheFornecedor, Responsavel, SeletorCategoria, criarComId } from './Escolhas';
 import { CAMPOS_CATEGORIA, nomeCompleto, type Categoria, fornecedorDoTexto, nomeFornecedor, trocarValor, valorVigente } from '../lib/categorias';
 import { entender, type Intencao, type Pergunta } from '../lib/chat';
+import { prepararFrase } from '../lib/linguagem';
 import { dividirCompra } from '../lib/dividir';
 import { categoriaAprendida, contaDeSempre, type Passado } from '../lib/aprender';
 import { ehRotina, responderRotina, type DadosRotina } from '../lib/rotina';
@@ -27,7 +28,7 @@ import type { Lancamento, ParcelaMes } from '../lib/financas';
 import { TREINOS, CARDIOS } from '../lib/checkin';
 import { CartaoDividido, type PropostaDividida } from './CartaoDividido';
 import { CartaoCheckin, CartaoContas, CartaoEstudo, CartaoLembrete } from './CartoesChat';
-interface Msg { id: number; de: 'eu' | 'app'; texto: string; proposta?: Proposta; dividida?: PropostaDividida; outra?: Exclude<Intencao, { tipo: 'lancamento' | 'pergunta' | 'conversa' }>; fechada?: boolean; desfazer?: Desfazer }
+interface Msg { id: number; de: 'eu' | 'app'; texto: string; proposta?: Proposta; dividida?: PropostaDividida; outra?: Exclude<Intencao, { tipo: 'lancamento' | 'pergunta' | 'conversa' | 'naoEntendi' }>; fechada?: boolean; desfazer?: Desfazer; opcoes?: string }
 interface Desfazer { tipo: 'lancamento' | 'compra' | 'transferencia' | 'divisao'; id: string }
 
 const EXEMPLOS = [
@@ -101,11 +102,21 @@ export function Assistente({ fechar }: { fechar: () => void }) {
     try { await tratar(t); } finally { setPensando(false); }
   }
 
-  async function tratar(t: string) {
+  async function tratar(original: string, soLancar = false) {
+    const nomesConta = [...contas, ...cartoes].map((c) => c.nome);
+    const t = prepararFrase(original, [...cats.map((c) => c.nome), ...nomesConta, ...pessoas.map((x) => x.nome), ...membros.map((x) => x.nome), ...materias.map((x) => x.nome)]);
     const treinos = ficha?.treinos.length ? ficha.treinos : TREINOS;
-    const it = entender(t, { hoje: isoLocal(), uid, categorias: cats, membros, treinos, cardios: cardios.length ? cardios : CARDIOS, materias, anterior });
+    const conhecidas = [...new Set([...passado.map((x) => x.descricao), ...nomesConta].map((x) => normalizar(x ?? '').trim()).filter(Boolean))];
+    const it: Intencao = soLancar ? { tipo: 'lancamento' }
+      : entender(t, { hoje: isoLocal(), uid, categorias: cats, membros, treinos, cardios: cardios.length ? cardios : CARDIOS, materias, anterior, conhecidas });
+    if (it.tipo === 'naoEntendi') {
+      const texto = it.pergunta ? 'Essa eu ainda não sei responder. Sei de gastos, contas, check-in, estudos, datas e lembretes.'
+        : 'Não entendi se você quer lançar alguma coisa, consultar algo ou só conversar. Me explica?';
+      setMsgs((m) => [...m, { id: seq++, de: 'eu', texto: original }, { id: seq++, de: 'app', texto, opcoes: original }]);
+      return;
+    }
     if (it.tipo === 'conversa') {
-      setMsgs((m) => [...m, { id: seq++, de: 'eu', texto: t }]);
+      setMsgs((m) => [...m, { id: seq++, de: 'eu', texto: original }]);
       let agenda: ItemAgenda[] = [], erro: unknown = null;
       if (precisaAgenda(it.c)) {
         const r = await supabase.from('agenda').select('titulo,dia,tipo,repete_anual,compartilhado,feito_em').order('dia');
@@ -116,7 +127,7 @@ export function Assistente({ fechar }: { fechar: () => void }) {
       return;
     }
     if (it.tipo === 'pergunta') {
-      setMsgs((m) => [...m, { id: seq++, de: 'eu', texto: t }]);
+      setMsgs((m) => [...m, { id: seq++, de: 'eu', texto: original }]);
       const q = it.p;
       setAnterior(q);
       if (ehRotina(q)) {
@@ -158,7 +169,7 @@ export function Assistente({ fechar }: { fechar: () => void }) {
     if (it.tipo !== 'lancamento') {
       const aviso = it.tipo === 'contas' ? `Entendi ${it.p.itens.length === 1 ? '1 conta a pagar' : `${it.p.itens.length} contas a pagar separadas`}. Confira:`
         : it.tipo === 'checkin' ? 'Entendi este check-in. Confira e confirme:' : it.tipo === 'lembrete' ? (it.p.dia ? 'Entendi este lembrete. Confira:' : 'Para que dia é o lembrete?') : 'Entendi este estudo. Confira:';
-      setMsgs((m) => [...m, { id: seq++, de: 'eu', texto: t }, { id: seq++, de: 'app', texto: aviso, outra: it }]);
+      setMsgs((m) => [...m, { id: seq++, de: 'eu', texto: original }, { id: seq++, de: 'app', texto: aviso, outra: it }]);
       return;
     }
     const nomes = [...contas, ...cartoes].map((c) => c.nome);
@@ -171,7 +182,7 @@ export function Assistente({ fechar }: { fechar: () => void }) {
         return { ...x, categoriaId: !alvo ? null : categoriaAprendida(x.descricao, passado.filter((y) => normalizar(y.descricao).trim() === alvo), validas)
           ?? categoriaDoTexto(x.descricao, cats, receita ? 'receita' : 'despesa') ?? categoriaAprendida(x.descricao, passado, validas) };
       });
-      setMsgs((m) => [...m, { id: seq++, de: 'eu', texto: t }, { id: seq++, de: 'app', texto: div.certo ? `Entendi: é ${receita ? 'uma entrada' : 'uma compra'} só, dividida em ${partes.length}. Confira:` : 'É uma compra só, mas as partes não somam o total. Ajuste os valores:',
+      setMsgs((m) => [...m, { id: seq++, de: 'eu', texto: original }, { id: seq++, de: 'app', texto: div.certo ? `Entendi: é ${receita ? 'uma entrada' : 'uma compra'} só, dividida em ${partes.length}. Confira:` : 'É uma compra só, mas as partes não somam o total. Ajuste os valores:',
         dividida: { base: p, total: div.total, partes, certo: div.certo } }]);
       return;
     }
@@ -181,7 +192,7 @@ export function Assistente({ fechar }: { fechar: () => void }) {
       const { p, aviso } = await montar(f);
       novas.push({ id: seq++, de: 'app', texto: frases.length > 1 ? '' : aviso, proposta: p });
     }
-    setMsgs((m) => [...m, { id: seq++, de: 'eu', texto: t }, ...(frases.length > 1 ? [{ id: seq++, de: 'app' as const, texto: `São ${frases.length} lançamentos. Confirme um por um:` }] : []), ...novas]);
+    setMsgs((m) => [...m, { id: seq++, de: 'eu', texto: original }, ...(frases.length > 1 ? [{ id: seq++, de: 'app' as const, texto: `São ${frases.length} lançamentos. Confirme um por um:` }] : []), ...novas]);
   }
 
   /** Uma frase vira uma proposta, completada com o que vocês já lançaram antes. */
@@ -271,6 +282,16 @@ export function Assistente({ fechar }: { fechar: () => void }) {
             <div key={m.id} className={m.de === 'eu' ? 'flex justify-end' : ''}>
               <div className={m.de === 'eu' ? 'max-w-[85%] rounded-2xl rounded-br-md bg-destaque px-3.5 py-2 text-sobre' : 'max-w-full space-y-2'}>
                 {m.texto && <p className={m.de === 'app' ? 'text-[15px] whitespace-pre-line leading-relaxed' : ''}>{m.texto}</p>}
+                {m.opcoes !== undefined && !m.fechada && (
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="rounded-full bg-cartao border border-white/10 px-3.5 py-1.5 text-sm hover:bg-vazio"
+                      onClick={() => { const f = m.opcoes!; responder(m.id, m.texto); setPensando(true); void tratar(f, true).finally(() => setPensando(false)); }}>Era um lançamento</button>
+                    <button type="button" className="rounded-full bg-cartao border border-white/10 px-3.5 py-1.5 text-sm hover:bg-vazio"
+                      onClick={() => { responder(m.id, m.texto); void enviar(undefined, 'o que você sabe fazer?'); }}>O que você sabe fazer?</button>
+                    <button type="button" className="rounded-full bg-cartao border border-white/10 px-3.5 py-1.5 text-sm hover:bg-vazio"
+                      onClick={() => { responder(m.id, m.texto); setMsgs((x) => [...x, { id: seq++, de: 'app', texto: 'Tô por aqui. Quando precisar, é só falar.' }]); }}>Só conversando</button>
+                  </div>
+                )}
                 {m.desfazer && <button type="button" className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white/6 px-3 py-1.5 text-sm text-suave hover:text-tinta" onClick={() => void desfazer(m.id, m.desfazer!)}><Undo2 size={14} /> Desfazer</button>}
                 {m.outra && !m.fechada && (() => {
                   const pronto = (t: string) => { responder(m.id, t); void carregar(); avisarMudanca(); };

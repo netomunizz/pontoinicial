@@ -39,7 +39,7 @@ describe('continuar a conversa', () => {
   });
   it('lançamento não é confundido com continuação', () => {
     expect(entender('e mercado 50', { ...ctx, anterior: q }).tipo).toBe('lancamento');
-    expect(entender('e a Ana', ctx).tipo).toBe('lancamento');
+    expect(entender('e a Ana', ctx).tipo).toBe('naoEntendi');
   });
 });
 

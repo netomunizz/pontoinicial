@@ -16,6 +16,8 @@ export interface CtxChat {
   materias: { id: string; nome: string }[];
   /** última pergunta respondida: permite "e mês passado?", "e a Ana?" */
   anterior?: Pergunta | null;
+  /** descrições já lançadas, contas e cartões (sem acento, minúsculas): "yan dark" sozinho ainda é lançamento */
+  conhecidas?: string[];
 }
 
 export interface ItemConta { descricao: string; categoriaId: string | null; valor: number | null; vencimento: string; diaInformado: boolean }
@@ -42,7 +44,8 @@ export type Intencao =
   | { tipo: 'lembrete'; p: PropostaLembrete }
   | { tipo: 'pergunta'; p: Pergunta }
   | { tipo: 'conversa'; c: Conversa }
-  | { tipo: 'lancamento' };
+  | { tipo: 'lancamento' }
+  | { tipo: 'naoEntendi'; pergunta: boolean };
 
 const MESES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -471,5 +474,18 @@ export function entender(texto: string, ctx: CtxChat): Intencao {
   if (e) return { tipo: 'estudo', p: e };
   const k = checkin(t, ctx);
   if (k) return { tipo: 'checkin', p: k };
-  return { tipo: 'lancamento' };
+  return pareceLancamento(t, ctx) ? { tipo: 'lancamento' } : { tipo: 'naoEntendi', pergunta: PERGUNTOU.test(t) };
+}
+
+const VERBO_DINHEIRO = /\b(gast\w*|paguei|pagamos|pagou|pagar|compr\w*|receb\w*|vend\w*|pix|transfer\w*|lanc\w*|deposit\w*|saquei|saque|almocei|jantei|abasteci|ganhei|ganhamos)\b/;
+const PERGUNTOU = /\?\s*$|^(quanto|quantos|quantas|como|onde|qual|quais|por que|porque|o que|quando|sera|estou|estamos|to|ta)\b/;
+const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Só vira lançamento o que tem cara de dinheiro: valor, palavra de dinheiro, categoria ou algo que vocês já lançaram. */
+function pareceLancamento(t: string, ctx: CtxChat): boolean {
+  if (/\d/.test(t)) return true;
+  if (PERGUNTOU.test(t)) return false;
+  if (DINHEIRO.test(t) || VERBO_DINHEIRO.test(t)) return true;
+  if (categoriaDoTexto(t, ctx.categorias, 'despesa') || categoriaDoTexto(t, ctx.categorias, 'receita')) return true;
+  return (ctx.conhecidas ?? []).some((c) => c.length > 3 && new RegExp(`(^|[^a-z0-9])${escapar(c)}([^a-z0-9]|$)`).test(t));
 }
