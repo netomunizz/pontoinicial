@@ -19,13 +19,11 @@ do $$ declare ruim int := 0; begin
   if ruim > 0 then raise exception 'FALHA: aceitou dado inválido (%)', ruim; end if;
   if not exists (select 1 from public.audit_logs where tabela = 'metas') then raise exception 'FALHA: dono não vê o próprio histórico'; end if;
 end $$;
--- o par, do mesmo casal, não vê nem mexe
+-- desde a 0035 o Empreender é do casal: o par vê; o histórico das metas continua só de quem escreveu
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-0000000000bb","role":"authenticated"}', true);
 do $$ declare n int; begin
-  if exists (select 1 from public.empreender_datas) or exists (select 1 from public.empreender_tarefas) then raise exception 'FALHA: o par viu'; end if;
+  if not exists (select 1 from public.empreender_datas) then raise exception 'FALHA: o par não vê o Empreender do casal'; end if;
   if exists (select 1 from public.audit_logs where tabela in ('metas', 'empreender_datas', 'empreender_tarefas')) then raise exception 'FALHA: o par viu pelo histórico'; end if;
-  update public.empreender_datas set nome = 'invasor'; get diagnostics n = row_count; if n > 0 then raise exception 'FALHA: o par editou'; end if;
-  delete from public.empreender_tarefas; get diagnostics n = row_count; if n > 0 then raise exception 'FALHA: o par apagou'; end if;
 end $$;
 reset role;
 do $$ begin

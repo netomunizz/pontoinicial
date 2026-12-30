@@ -1,21 +1,34 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Baby, Cake, CalendarHeart, Check, Copy, Lock, MessageCircle, Pencil, Phone, Plus, Trash2, Undo2 } from 'lucide-react';
+import { Baby, Cake, CalendarHeart, Check, Copy, MessageCircle, Users, Pencil, Phone, Plus, Trash2, Undo2 } from 'lucide-react';
 import { CampoData } from '../components/CampoData';
 import { Abas, Marcar, dataCurta } from '../components/ui';
 import { supabase } from '../lib/supabase';
-import { mensagemErro } from '../lib/sessao';
+import { mensagemErro, useSessao } from '../lib/sessao';
+import { CAMPOS_CATEGORIA, type Categoria } from '../lib/categorias';
+import type { Cliente, Venda } from '../lib/vendas';
+import { Clientes, Negocios, Pedidos, Produtos, type Negocio, type Produto, type TarefaCliente } from '../components/Vendas';
 import { isoLocal } from '../lib/datas';
 import { NOMES_MES, useAoMudar } from '../lib/eventos';
 import { contato, emQuantos, jaFalei, mensagem, naHora, nascimento, quanto, soNumeros, telefoneBr, vezes, type DataCliente, type Tarefa } from '../lib/empreender';
 
 type Rodar = (fn: () => PromiseLike<{ error: unknown }>, ok?: string) => Promise<boolean>;
+type Aba = 'pedidos' | 'clientes' | 'produtos' | 'datas' | 'tarefas' | 'negocio';
 const ICONES = { aniversario: Cake, bebe: Baby, outra: CalendarHeart };
 
 export function Empreender() {
   const hoje = isoLocal();
-  const [aba, setAba] = useState<'datas' | 'tarefas'>('datas');
-  const [datas, setDatas] = useState<DataCliente[]>([]);
-  const [tarefas, setTarefas] = useState<Tarefa[]>([]);
+  const { sessao, membros } = useSessao();
+  const uid = sessao!.user.id;
+  const [aba, setAba] = useState<Aba>('pedidos');
+  const [ver, setVer] = useState<string>(uid); // de quem: uma pessoa ou 'juntos'
+  const [datasTodas, setDatas] = useState<(DataCliente & { dono_id: string })[]>([]);
+  const [tarefasTodas, setTarefas] = useState<(Tarefa & TarefaCliente)[]>([]);
+  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [produtos, setProdutos] = useState<Produto[]>([]);
+  const [vendas, setVendas] = useState<Venda[]>([]);
+  const [negocios, setNegocios] = useState<Negocio[]>([]);
+  const [contas, setContas] = useState<{ conta_id: string; nome: string }[]>([]);
+  const [cats, setCats] = useState<Categoria[]>([]);
   const [nova, setNova] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
@@ -23,9 +36,18 @@ export function Empreender() {
   const [pronto, setPronto] = useState(false);
 
   const carregar = useCallback(async () => {
-    const [d, t] = await Promise.all([supabase.from('empreender_datas').select('*'), supabase.from('empreender_tarefas').select('*').order('criado_em', { ascending: false })]);
-    if (d.error || t.error) { setMsg({ erro: true, texto: mensagemErro(d.error ?? t.error) }); return; }
-    setDatas(d.data as DataCliente[]); setTarefas(t.data as Tarefa[]); setPronto(true);
+    const [d, t, c, p, v, n, k, g] = await Promise.all([
+      supabase.from('empreender_datas').select('*'), supabase.from('empreender_tarefas').select('*').order('criado_em', { ascending: false }),
+      supabase.from('clientes').select('id,dono_id,nome,telefone,obs').order('nome'),
+      supabase.from('produtos').select('id,dono_id,nome,tipo,ativo,produto_variacoes(id,nome,valor)').order('nome'),
+      supabase.from('vendas').select('*,venda_itens(produto_id,nome,valor,qtd)').order('dia', { ascending: false }).limit(1000),
+      supabase.from('negocios').select('*'), supabase.from('saldos').select('conta_id,nome,ativa,tipo'), supabase.from('categories').select(CAMPOS_CATEGORIA),
+    ]);
+    const err = d.error ?? t.error ?? c.error ?? p.error ?? v.error ?? n.error ?? k.error ?? g.error;
+    if (err) { setMsg({ erro: true, texto: mensagemErro(err) }); return; }
+    setDatas(d.data as never); setTarefas(t.data as never); setClientes(c.data as Cliente[]); setVendas(v.data as Venda[]); setNegocios(n.data as Negocio[]);
+    setProdutos((p.data as Produto[]).map((x) => ({ ...x, produto_variacoes: [...x.produto_variacoes].sort((a, b) => Number(a.valor) - Number(b.valor)) })));
+    setContas((k.data ?? []).filter((x) => x.ativa && x.tipo !== 'pessoa')); setCats(g.data as Categoria[]); setPronto(true);
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
   useAoMudar(carregar);
@@ -38,6 +60,11 @@ export function Empreender() {
     await carregar(); return true;
   };
 
+  const dono = ver === 'juntos' ? null : ver;
+  const doDono = <T extends { dono_id?: string | null }>(l: T[]) => (dono ? l.filter((x) => (x.dono_id ?? '') === dono) : l);
+  const datas = doDono(datasTodas), tarefas = doDono(tarefasTodas);
+  const nomeDe = (id: string) => membros.find((m) => m.id === id)?.nome ?? '';
+  const base = { uid, membros, dono, hoje, rodar, nomeDe };
   const limpo = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const alvo = limpo(busca.trim()), numero = soNumeros(busca);
   const lista = datas.filter((x) => !alvo || limpo([x.nome, x.ocasiao, x.comprador_nome, x.comprador_relacao, x.pedido].filter(Boolean).join(' ')).includes(alvo) || (numero.length >= 3 && [x.telefone, x.comprador_telefone].some((t) => t?.includes(numero))))
@@ -52,17 +79,18 @@ export function Empreender() {
     <div className="space-y-5">
       <header>
         <h1 className="text-3xl">Empreender</h1>
-        <p className="mt-1 flex items-center gap-1.5 text-sm text-suave"><Lock size={14} className="shrink-0" /> Só você vê o que está aqui.</p>
+        <p className="mt-1 flex items-center gap-1.5 text-sm text-suave"><Users size={14} className="shrink-0" /> Vocês dois veem e editam. Cada coisa tem dono.</p>
       </header>
-      <Abas itens={[['datas', 'Clientes e datas'], ['tarefas', 'Minhas tarefas']] as const} atual={aba} mudar={(a) => { setAba(a); setMsg(null); }} />
+      {membros.length > 1 && <Abas itens={[...membros.map((m) => [m.id, m.id === uid ? 'Meu' : m.nome.split(' ')[0]] as const), ['juntos', 'Os dois'] as const]} atual={ver} mudar={setVer} />}
+      <Abas itens={[['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['produtos', 'Produtos'], ['datas', 'Datas'], ['tarefas', 'Tarefas'], ['negocio', 'Negócio']] as const} atual={aba} mudar={(a) => { setAba(a); setMsg(null); }} />
       {msg && <p role={msg.erro ? 'alert' : 'status'} className={`text-sm ${msg.erro ? 'text-red-400' : 'text-emerald-400'}`}>{msg.texto}</p>}
       {!pronto && !msg && <p className="text-suave">Carregando…</p>}
 
       {pronto && aba === 'datas' && (
         <div className="space-y-5">
-          {nova ? <FormData hoje={hoje} rodar={rodar} fechar={() => setNova(false)} /> : <button className="btn-primario" onClick={() => { setNova(true); setEditando(null); }}><Plus size={16} /> Nova pessoa ou data</button>}
+          {nova ? <FormData hoje={hoje} rodar={rodar} fechar={() => setNova(false)} dono={dono ?? uid} /> : <button className="btn-primario" onClick={() => { setNova(true); setEditando(null); }}><Plus size={16} /> Nova pessoa ou data</button>}
           {datas.length > 5 && <input className="campo max-w-xl" type="search" placeholder="Procurar por nome, parente ou número" aria-label="Procurar" value={busca} onChange={(e) => setBusca(e.target.value)} />}
-          {!datas.length && !nova && <p className="card text-suave max-w-xl">Guarde aqui o aniversário dos clientes, o mesversário dos bebês e quem comprou. Perto do dia, o app lembra só você.</p>}
+          {!datas.length && !nova && <p className="card text-suave max-w-xl">Guarde aqui o aniversário dos clientes, o mesversário dos bebês e quem comprou. Perto do dia, aparece nos Lembretes do Início.</p>}
           {datas.length > 0 && !lista.length && <p className="text-suave">Ninguém encontrado.</p>}
           {grupos.map((g) => (
             <section key={g.titulo} className="space-y-3">
@@ -70,7 +98,7 @@ export function Empreender() {
               <ul className="grid lg:grid-cols-2 gap-3 items-start">
                 {g.itens.map(({ x }) => (
                   <li key={x.id} className="min-w-0">
-                    {editando === x.id ? <FormData hoje={hoje} item={x} rodar={rodar} fechar={() => setEditando(null)} />
+                    {editando === x.id ? <FormData hoje={hoje} item={x} rodar={rodar} fechar={() => setEditando(null)} dono={x.dono_id} />
                       : <Cartao x={x} hoje={hoje} rodar={rodar} editar={() => { setEditando(x.id); setNova(false); }} />}
                   </li>
                 ))}
@@ -79,7 +107,11 @@ export function Empreender() {
           ))}
         </div>
       )}
-      {pronto && aba === 'tarefas' && <Tarefas itens={tarefas} hoje={hoje} rodar={rodar} />}
+      {pronto && aba === 'tarefas' && <Tarefas itens={tarefas} hoje={hoje} rodar={rodar} dono={dono ?? uid} />}
+      {pronto && aba === 'pedidos' && <Pedidos {...base} vendas={doDono(vendas)} clientes={clientes} produtos={produtos} contas={contas} />}
+      {pronto && aba === 'clientes' && <Clientes {...base} clientes={doDono(clientes)} vendas={vendas} tarefas={tarefasTodas} />}
+      {pronto && aba === 'produtos' && <Produtos {...base} produtos={doDono(produtos)} />}
+      {pronto && aba === 'negocio' && <Negocios {...base} negocios={negocios} vendas={doDono(vendas)} clientes={clientes} cats={cats} />}
     </div>
   );
 }
@@ -147,7 +179,7 @@ function Escolha<T extends string>({ nome, itens, atual, mudar }: { nome: string
   );
 }
 
-function FormData({ hoje, item, rodar, fechar }: { hoje: string; item?: DataCliente; rodar: Rodar; fechar: () => void }) {
+function FormData({ hoje, item, rodar, fechar, dono }: { hoje: string; item?: DataCliente; rodar: Rodar; fechar: () => void; dono: string }) {
   const ini = item && item.tipo === 'aniversario' && item.com_ano ? vezes(item, hoje).ultima : null;
   const [tipo, setTipo] = useState<DataCliente['tipo']>(item?.tipo ?? 'aniversario');
   const [nome, setNome] = useState(item?.nome ?? '');
@@ -178,7 +210,7 @@ function FormData({ hoje, item, rodar, fechar }: { hoje: string; item?: DataClie
     if ([t1, comprou === 'parente' ? t2 : ''].some((t) => t && (t.length < 8 || t.length > 13))) return setErro('Confira o número: com DDD, ex.: (11) 90000-0000.');
     const parente = comprou === 'parente';
     const dados = { nome: nome.trim(), tipo, ocasiao: tipo === 'outra' ? ocasiao.trim() : null, dia: quando, com_ano: tipo !== 'aniversario' || anos !== null, repete: tipo !== 'outra' || repete, telefone: t1 || null, comprou,
-      comprador_nome: parente ? cNome.trim() : null, comprador_relacao: parente ? cRel.trim() || null : null, comprador_telefone: parente ? t2 || null : null, pedido: pedido.trim() || null, avisar_dias: avisar,
+      dono_id: dono, comprador_nome: parente ? cNome.trim() : null, comprador_relacao: parente ? cRel.trim() || null : null, comprador_telefone: parente ? t2 || null : null, pedido: pedido.trim() || null, avisar_dias: avisar,
       // mudou a data: volta a lembrar
       ...(item && item.dia !== quando ? { falado_ate: null } : {}) };
     setSalvando(true);
@@ -228,13 +260,13 @@ function FormData({ hoje, item, rodar, fechar }: { hoje: string; item?: DataClie
   );
 }
 
-function Tarefas({ itens, hoje, rodar }: { itens: Tarefa[]; hoje: string; rodar: Rodar }) {
+function Tarefas({ itens, hoje, rodar, dono }: { itens: Tarefa[]; hoje: string; rodar: Rodar; dono: string }) {
   const [titulo, setTitulo] = useState(''); const [dia, setDia] = useState('');
   const [editando, setEditando] = useState<string | null>(null); const [verFeitas, setVerFeitas] = useState(false);
   const abertas = itens.filter((t) => !t.feito_em).sort((a, b) => (a.dia ?? '9999').localeCompare(b.dia ?? '9999')), feitas = itens.filter((t) => t.feito_em);
   async function criar(e: FormEvent) {
     e.preventDefault();
-    if (titulo.trim() && await rodar(async () => await supabase.from('empreender_tarefas').insert({ titulo: titulo.trim(), dia: dia || null }))) { setTitulo(''); setDia(''); }
+    if (titulo.trim() && await rodar(async () => await supabase.from('empreender_tarefas').insert({ titulo: titulo.trim(), dia: dia || null, dono_id: dono }))) { setTitulo(''); setDia(''); }
   }
   const linha = (t: Tarefa) => editando === t.id ? <li key={t.id} className="py-2.5"><EditarTarefa t={t} rodar={rodar} fechar={() => setEditando(null)} /></li> : (
     <li key={t.id} className={`flex items-center gap-3 py-2.5 ${t.feito_em ? 'opacity-60' : ''}`}>

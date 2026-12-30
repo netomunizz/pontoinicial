@@ -25,7 +25,8 @@ import { nDeN, resumo, somaSaldos, type ContaPagar, type Lancamento, type Parcel
 import { Abas, Marcar } from '../components/ui';
 import { confirmarValorVariavel } from '../components/Escolhas';
 import { diasParaAniversario } from '../components/Agenda';
-import { AvisoEmpreender } from '../components/AvisoEmpreender';
+import { emQuantos, jaFalei, naHora, quanto, vezes, type DataCliente } from '../lib/empreender';
+import { aEntregar, type Venda } from '../lib/vendas';
 import { Lembretes, type Lembrete } from '../components/Lembretes';
 
 interface ItemAgenda { id: string; user_id: string; compartilhado: boolean; tipo: 'lembrete' | 'data'; titulo: string; dia: string; repete_anual: boolean; feito_em: string | null; aniversario_de?: string | null }
@@ -58,6 +59,7 @@ export function Painel() {
   const [cats, setCats] = useState<Categoria[]>([]);
   const [contas, setContas] = useState<ContaPagar[]>([]);
   const [agenda, setAgenda] = useState<ItemAgenda[]>([]);
+  const [emp, setEmp] = useState<{ datas: (DataCliente & { dono_id: string | null; user_id: string })[]; tarefas: { id: string; titulo: string; dia: string | null; feito_em: string | null; dono_id: string | null; user_id: string; cliente_id: string | null }[]; vendas: (Venda & { user_id: string })[]; clientes: { id: string; nome: string }[] }>({ datas: [], tarefas: [], vendas: [], clientes: [] });
   const [faturas, setFaturas] = useState<FaturaCartao[]>([]);
   const [cartoes, setCartoes] = useState<Cartao[]>([]);
   const [pesos, setPesos] = useState<Peso[]>([]);
@@ -97,6 +99,13 @@ export function Painel() {
       supabase.from('categories').select(CAMPOS_CATEGORIA),
       buscarLigadas(),
     ]);
+    // Empreender dos dois: datas de clientes, tarefas e pedidos para entregar (se a tabela ainda não existir, só não aparece)
+    const [ed, et, ev, ec] = await Promise.all([
+      supabase.from('empreender_datas').select('*'), supabase.from('empreender_tarefas').select('id,titulo,dia,feito_em,dono_id,user_id,cliente_id').not('dia', 'is', null),
+      supabase.from('vendas').select('*,venda_itens(produto_id,nome,valor,qtd)').or(`status.neq.entregue,entregue_em.gte.${somarDias(hoje, -7)}`).not('entrega', 'is', null),
+      supabase.from('clientes').select('id,nome'),
+    ]);
+    setEmp({ datas: (ed.data ?? []) as never, tarefas: (et.data ?? []) as never, vendas: (ev.data ?? []) as never, clientes: ec.data ?? [] });
     const e = c.error ?? a.error ?? l.error ?? b.error ?? p.error ?? ag.error ?? f.error ?? cc.error ?? pe.error ?? tr.error ?? es.error ?? sd.error ?? an.error ?? ct.error ?? lg.error;
     if (e) { setErro(mensagemErro(e)); setEstado('erro'); return; }
     setCheckins(c.data ?? []); setAgua(a.data ?? []); setLancs2(l.data ?? []); setContas(b.data ?? []);
@@ -150,9 +159,11 @@ export function Painel() {
   // lembretes e datas especiais: aparecem a partir de 20 dias antes; o lembrete feito some no dia seguinte
   const lembretes = useMemo<Lembrete[]>(() => {
     const out: Lembrete[] = [];
+    const mais30 = somarDias(hoje, -30), agora = () => new Date().toISOString();
     for (const a of agenda) {
       const dia = proximaData(a.dia, a.repete_anual, hoje), n = diasAte(hoje, dia);
-      if (n > 20 || (n < 0 && (a.tipo === 'data' || a.feito_em))) continue;
+      if (a.feito_em && a.feito_em.slice(0, 10) < mais30) continue;
+      if (!a.feito_em && (n > 20 || (n < 0 && a.tipo === 'data'))) continue;
       out.push({ chave: a.id, tipo: a.tipo, titulo: a.repete_anual ? comAnos(a.titulo, a.dia, dia) : a.titulo, dia, n, feito: !!a.feito_em, dono: a.user_id, casal: a.compartilhado,
         marcar: a.tipo === 'lembrete' ? () => void rodar(async () => await supabase.from('agenda').update({ feito_em: a.feito_em ? null : new Date().toISOString() }).eq('id', a.id)) : undefined });
     }
@@ -160,9 +171,33 @@ export function Painel() {
       const n = m.nascimento ? diasParaAniversario(m.nascimento, hoje) : 99;
       if (n <= 20 && !agenda.some((a) => a.aniversario_de === m.id)) out.push({ chave: `n${m.id}`, tipo: 'aniversario', titulo: m.id === uid ? 'Seu aniversário' : `Aniversário de ${m.nome.split(' ')[0]}`, dia: somarDias(hoje, n), n, feito: false, dono: m.id, casal: true });
     }
-    return out.sort((x, y) => Number(x.feito) - Number(y.feito) || x.dia.localeCompare(y.dia));
+    // Empreender: falar com o cliente, tarefas com dia e pedidos para entregar
+    for (const x of emp.datas) {
+      const v = vezes(x, hoje).proxima, dono = x.dono_id ?? x.user_id;
+      if (!v) continue;
+      const falado = jaFalei(x, v);
+      if (!falado && !naHora(x, hoje)) continue;
+      const q = quanto(x, v);
+      out.push({ chave: `d${x.id}`, tipo: 'empreender', titulo: `Falar com ${x.nome}: ${x.tipo === 'outra' ? x.ocasiao : q ? `faz ${q}` : 'aniversário'} ${emQuantos(hoje, v.dia)}`, dia: v.dia, n: diasAte(hoje, v.dia), feito: falado, dono, casal: false,
+        marcar: () => void rodar(async () => await supabase.from('empreender_datas').update({ falado_ate: falado ? null : v.dia }).eq('id', x.id)) });
+    }
+    for (const t of emp.tarefas) {
+      const n = diasAte(hoje, t.dia!);
+      if (t.feito_em ? t.feito_em.slice(0, 10) < mais30 : n > 20) continue;
+      const cli = emp.clientes.find((c) => c.id === t.cliente_id)?.nome;
+      out.push({ chave: `t${t.id}`, tipo: 'empreender', titulo: cli ? `${t.titulo} (${cli})` : t.titulo, dia: t.dia!, n, feito: !!t.feito_em, dono: t.dono_id ?? t.user_id, casal: false,
+        marcar: () => void rodar(async () => await supabase.from('empreender_tarefas').update({ feito_em: t.feito_em ? null : agora() }).eq('id', t.id)) });
+    }
+    const abertos = aEntregar(emp.vendas, hoje, somarDias(hoje, 20)).map((x) => x.v), entregues = emp.vendas.filter((v) => v.status === 'entregue');
+    for (const v of [...abertos, ...entregues]) {
+      const cli = emp.clientes.find((c) => c.id === v.cliente_id)?.nome, feito = v.status === 'entregue';
+      const oque = (v.venda_itens ?? []).map((i) => i.nome).join(', ');
+      out.push({ chave: `v${v.id}`, tipo: 'pedido', titulo: `${v.entrega_tipo === 'delivery' ? 'Entregar' : 'Retirada'}: ${[cli, oque].filter(Boolean).join(' – ') || 'pedido'}`, dia: v.entrega!, n: diasAte(hoje, v.entrega!), feito, dono: v.dono_id, casal: false,
+        marcar: () => void rodar(async () => await supabase.from('vendas').update(feito ? { status: 'pronto', entregue_em: null } : { status: 'entregue', entregue_em: hoje }).eq('id', v.id)) });
+    }
+    return out.sort((x, y) => x.dia.localeCompare(y.dia));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agenda, membros, hoje, uid]);
+  }, [agenda, membros, hoje, uid, emp]);
 
   const r = useMemo(() => {
     const cs = checkins.filter((c) => ids.has(c.user_id));
@@ -221,7 +256,6 @@ export function Painel() {
         <div className="grid lg:grid-cols-2 gap-4 items-start">
           <div className="space-y-4 min-w-0">
             <Lembretes itens={lembretes} hoje={hoje} uid={uid} nomeDe={nomeDe} recarregar={carregar} />
-            <AvisoEmpreender hoje={hoje} />
 
             <Link to="/financeiro" className="card block transition-colors hover:border-white/20">
               <div className="flex items-baseline justify-between gap-2"><h2 className="font-bold text-lg">Dinheiro de {nomeMesFin}</h2><ChevronRight size={18} className="text-suave self-center" /></div>
