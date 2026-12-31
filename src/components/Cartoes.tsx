@@ -205,7 +205,7 @@ export function Cartoes({ usaveis, cats, membros, hoje, nomeDe, enviar }: {
                                     && env(() => supabase.rpc('estornar_compra', { p_compra: k.id }), 'Compra apagada.')}><Trash2 size={15} /></button>
                               </>}
                             </div>
-                            {editando === p.id && <EditarCompra c={k} cats={cats} membros={membros} enviar={env} fechar={() => setEditando(null)} />}
+                            {editando === p.id && <EditarCompra c={{ ...k, cartao_id: p.cartao_id }} cats={cats} membros={membros} cartoes={cartoes} enviar={env} fechar={() => setEditando(null)} />}
                           </li>
                         );
                       })}

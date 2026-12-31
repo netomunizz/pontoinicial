@@ -173,7 +173,8 @@ export function Painel() {
       if (a.feito_em && a.feito_em.slice(0, 10) < mais30) continue;
       if (!a.feito_em && (n > 20 || (diasAte(hoje, fim ?? dia) < 0 && a.tipo === 'data'))) continue;
       out.push({ chave: a.id, tipo: a.tipo, titulo: a.repete_anual ? comAnos(a.titulo, a.dia, dia) : a.titulo, dia, ate: fim ?? undefined, n, feito: !!a.feito_em, dono: a.user_id, casal: a.compartilhado,
-        marcar: a.tipo === 'lembrete' ? () => void rodar(async () => await supabase.from('agenda').update({ feito_em: a.feito_em ? null : new Date().toISOString() }).eq('id', a.id)) : undefined });
+        marcar: a.tipo === 'lembrete' ? () => void rodar(async () => await supabase.from('agenda').update({ feito_em: a.feito_em ? null : new Date().toISOString() }).eq('id', a.id)) : undefined,
+        apagar: a.user_id === uid ? { pergunta: `Apagar "${a.titulo}"${a.repete_anual ? ' (todos os anos)' : ''}?`, fazer: () => void rodar(async () => await supabase.from('agenda').delete().eq('id', a.id)) } : undefined });
     }
     for (const m of membros) {
       const n = m.nascimento ? diasParaAniversario(m.nascimento, hoje) : 99;
@@ -190,14 +191,16 @@ export function Painel() {
       if (cid && emp.vendas.some((p) => p.cliente_id === cid && p.entrega === v.dia && p.status !== 'entregue')) continue;
       const q = quanto(x, v);
       out.push({ chave: `d${x.id}`, tipo: 'empreender', titulo: `Falar com ${x.nome}: ${x.tipo === 'outra' ? x.ocasiao : q ? `faz ${q}` : 'aniversário'} ${emQuantos(hoje, v.dia)}`, dia: v.dia, n: diasAte(hoje, v.dia), feito: falado, dono, casal: false,
-        marcar: () => void rodar(async () => await supabase.from('empreender_datas').update({ falado_ate: falado ? null : v.dia }).eq('id', x.id)) });
+        marcar: () => void rodar(async () => await supabase.from('empreender_datas').update({ falado_ate: falado ? null : v.dia }).eq('id', x.id)),
+        apagar: { pergunta: `Apagar a data "${x.tipo === 'outra' ? x.ocasiao : 'aniversário'}" de ${x.nome}? Ela sai de vez${x.repete ? ' (todas as próximas vezes)' : ''}. O cliente continua cadastrado.`, fazer: () => void rodar(async () => await supabase.from('empreender_datas').delete().eq('id', x.id)) } });
     }
     for (const t of emp.tarefas) {
       const n = diasAte(hoje, t.dia!);
       if (t.feito_em ? t.feito_em.slice(0, 10) < mais30 : n > 20) continue;
       const cli = emp.clientes.find((c) => c.id === t.cliente_id)?.nome;
       out.push({ chave: `t${t.id}`, tipo: 'empreender', titulo: cli ? `${t.titulo} (${cli})` : t.titulo, dia: t.dia!, n, feito: !!t.feito_em, dono: t.dono_id ?? t.user_id, casal: false,
-        marcar: () => void rodar(async () => await supabase.from('empreender_tarefas').update({ feito_em: t.feito_em ? null : agora() }).eq('id', t.id)) });
+        marcar: () => void rodar(async () => await supabase.from('empreender_tarefas').update({ feito_em: t.feito_em ? null : agora() }).eq('id', t.id)),
+        apagar: { pergunta: `Apagar "${t.titulo}"?`, fazer: () => void rodar(async () => await supabase.from('empreender_tarefas').delete().eq('id', t.id)) } });
     }
     const abertos = aEntregar(emp.vendas, hoje, somarDias(hoje, 20)).map((x) => x.v), entregues = emp.vendas.filter((v) => v.status === 'entregue' && v.recebido_em && v.entrega && (v.entregue_em ?? '') >= somarDias(hoje, -7)); // não recebido aparece só como "Cobrar"
     for (const v of [...abertos, ...entregues]) {

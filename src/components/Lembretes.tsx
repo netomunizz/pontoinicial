@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BriefcaseBusiness, Cake, CalendarHeart, ChevronDown, HandCoins, Plus, Truck } from 'lucide-react';
+import { BriefcaseBusiness, Cake, CalendarHeart, ChevronDown, HandCoins, Plus, Trash2, Truck } from 'lucide-react';
 import { NovoItem } from './Agenda';
 import { Dono, Marcar, dataCurta } from './ui';
 import { acontecendo, textoPeriodo } from '../lib/periodo';
 
-export interface Lembrete { chave: string; tipo: 'lembrete' | 'data' | 'aniversario' | 'empreender' | 'pedido' | 'cobrar'; ir?: string; titulo: string; dia: string; ate?: string; n: number; feito: boolean; dono: string; casal: boolean; marcar?: () => void }
+export interface Lembrete { chave: string; tipo: 'lembrete' | 'data' | 'aniversario' | 'empreender' | 'pedido' | 'cobrar'; ir?: string; titulo: string; dia: string; ate?: string; n: number; feito: boolean; dono: string; casal: boolean; marcar?: () => void; apagar?: { pergunta: string; fazer: () => void } }
 
 /** Primeiro do Início: os comuns e os do Empreender dos dois. Concluído sai da lista e vai para "Concluídos". */
 export function Lembretes({ itens: todos, hoje, uid, nomeDe, recarregar }: { itens: Lembrete[]; hoje: string; uid: string; nomeDe: (id: string) => string; recarregar: () => Promise<void> }) {
@@ -35,6 +35,7 @@ export function Lembretes({ itens: todos, hoje, uid, nomeDe, recarregar }: { ite
                 {x.tipo !== 'aniversario' && <Dono casal={x.casal} userId={x.dono} uid={uid} nomeDe={nomeDe} />}</p>
             </div>
             {x.ir && <Link to={x.ir} className="btn-claro px-3 py-1.5 text-sm shrink-0">Receber</Link>}
+            {x.apagar && <button type="button" className="p-1.5 shrink-0 text-suave hover:text-red-400" aria-label={`Apagar ${x.titulo}`} onClick={() => confirm(x.apagar!.pergunta) && x.apagar!.fazer()}><Trash2 size={15} /></button>}
           </li>
         ))}
       </ul>

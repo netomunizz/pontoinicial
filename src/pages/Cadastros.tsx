@@ -8,7 +8,7 @@ import { Abas } from '../components/ui';
 import { DatasEspeciais, type ItemAgenda } from '../components/Agenda';
 import { useSessao } from '../lib/sessao';
 import { isoLocal } from '../lib/datas';
-import { brl, centavos } from '../lib/dinheiro';
+import { brl, centavos, lerValorDigitado, paraDecimal } from '../lib/dinheiro';
 import { Categorias } from '../components/Categorias';
 import { CAMPOS_CATEGORIA, type Categoria } from '../lib/categorias';
 
@@ -221,13 +221,17 @@ function ItemConta({ nome, ativo, tabela, id, campoAtivo, rodar, detalhe }: {
 function DiasCartao({ c, rodar }: { c: Cartao; rodar: Rodar }) {
   const [f, setF] = useState(c.dia_fechamento ? String(c.dia_fechamento) : '');
   const [v, setV] = useState(c.dia_vencimento ? String(c.dia_vencimento) : '');
+  const [lim, setLim] = useState(centavos(c.limite) ? (centavos(c.limite) / 100).toFixed(2).replace('.', ',') : '');
   return (
-    <form className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end" onSubmit={(e) => {
+    <form className="grid grid-cols-[1fr_1fr_1.4fr_auto] gap-2 items-end" onSubmit={(e) => {
       e.preventDefault();
-      void rodar(async () => await supabase.from('credit_cards').update({ dia_fechamento: f ? Number(f) : null, dia_vencimento: v ? Number(v) : null }).eq('id', c.id), 'Cartão atualizado.');
+      const l = lerValorDigitado(lim || '0');
+      if (l === null || l < 0) return;
+      void rodar(async () => await supabase.from('credit_cards').update({ dia_fechamento: f ? Number(f) : null, dia_vencimento: v ? Number(v) : null, limite: paraDecimal(l) }).eq('id', c.id), 'Cartão atualizado.');
     }}>
       <label className="block"><span className="rotulo text-[10px]">Fecha dia</span><input className="campo py-1.5" type="number" min={1} max={31} value={f} onChange={(e) => setF(e.target.value)} /></label>
       <label className="block"><span className="rotulo text-[10px]">Vence dia</span><input className="campo py-1.5" type="number" min={1} max={31} value={v} onChange={(e) => setV(e.target.value)} /></label>
+      <label className="block"><span className="rotulo text-[10px]">Limite</span><input className="campo py-1.5 tabular-nums" inputMode="decimal" placeholder="0,00" value={lim} onChange={(e) => setLim(e.target.value)} /></label>
       <button className="btn-claro px-3 py-2" aria-label="Salvar dias do cartão"><Check size={15} /></button>
     </form>
   );

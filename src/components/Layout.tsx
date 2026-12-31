@@ -66,7 +66,7 @@ export function Layout() {
         <button onClick={sair} className="mt-0.5 flex items-center gap-3 rounded-xl px-3 py-2.5 text-suave transition-colors hover:bg-white/6 hover:text-tinta">
           <LogOut size={19} /> Sair
         </button>
-        <button onClick={() => setAssistente(true)} className="btn-primario mt-auto w-full py-3"><IconeIA size={19} suave="#ffffff" /> Lançar ou perguntar</button>
+        <button onClick={() => setAssistente(true)} className="btn-primario mt-auto w-full py-3"><IconeIA size={19} suave="#ffffff" /> Assistente IA</button>
       </aside>
 
       <main className="flex-1 min-w-0 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:p-8 max-w-5xl w-full mx-auto">
@@ -83,7 +83,7 @@ export function Layout() {
         <ItemNav {...FINANCAS} />
         <button onClick={() => setAssistente(true)} aria-label="Assistente" className="flex flex-col items-center gap-1 pb-1.5 text-[11px] text-suave">
           <span className="grid place-items-center size-14 -mt-5 rounded-full bg-destaque text-sobre ring-[5px] ring-fundo transition active:scale-95"><IconeIA size={27} suave="#ffffff" /></span>
-          Lançar
+          <span className="whitespace-nowrap">Assistente<span className="hidden min-[380px]:inline"> IA</span></span>
         </button>
         <ItemNav {...SAUDE} />
         <button onClick={() => setMais(true)} aria-expanded={mais} className={`flex flex-col items-center gap-1 pt-2.5 pb-1.5 text-[11px] ${emMais ? 'text-destaque-forte font-semibold' : 'text-suave'}`}>

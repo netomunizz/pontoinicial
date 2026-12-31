@@ -121,7 +121,7 @@ export function Financeiro() {
         </div>
       )}
       {estado === 'pronto' && aba === 'extrato' && (
-        <Extrato aPagar={doPeriodo(aPagar, de, ate, hoje).filter((c) => c.status === 'pendente')} hoje={hoje} irPagar={() => setAba('contas')} ligadas={ligadas} saldos={saldos} lancs={lancs} parcelas={parcelas} idsPessoas={idsPessoas} cats={cats} membros={membros} contaNome={contaNome} cartaoNome={cartaoNome} catNome={catNome} nomeDe={nomeDe} enviar={acao} />
+        <Extrato cartoes={cartoes} aPagar={doPeriodo(aPagar, de, ate, hoje).filter((c) => c.status === 'pendente')} hoje={hoje} irPagar={() => setAba('contas')} ligadas={ligadas} saldos={saldos} lancs={lancs} parcelas={parcelas} idsPessoas={idsPessoas} cats={cats} membros={membros} contaNome={contaNome} cartaoNome={cartaoNome} catNome={catNome} nomeDe={nomeDe} enviar={acao} />
       )}
       {estado === 'pronto' && aba === 'contas' && (
         <ContasPagar itens={aPagar} parcelas={parcelas} usaveis={usaveis} cats={cats} hoje={hoje} de={de} ate={ate} noPeriodo={umMes ? `em ${nomeMes(de).toLowerCase()}` : 'no período'} membros={membros} nomeDe={nomeDe} enviar={acao} verCartoes={() => setAba('lancar')} />
@@ -442,7 +442,8 @@ function SeletorPeriodo({ per, mudar, hoje }: { per: Periodo; mudar: (p: Periodo
 
 type ItemExtrato = { chave: string; data: string; l?: Lancamento; p?: ParcelaExt };
 
-function Extrato({ aPagar, hoje, irPagar, ligadas, saldos, lancs, parcelas, idsPessoas, cats, membros, contaNome, cartaoNome, catNome, nomeDe, enviar }: {
+function Extrato({ aPagar, hoje, irPagar, ligadas, saldos, lancs, parcelas, idsPessoas, cats, membros, contaNome, cartaoNome, catNome, nomeDe, enviar, cartoes }: {
+  cartoes: Limite[];
   aPagar: ItemPagar[]; hoje: string; irPagar: () => void; ligadas: ReadonlyMap<string, string>; saldos: Saldo[]; lancs: Lancamento[]; parcelas: ParcelaExt[]; idsPessoas: ReadonlySet<string>; cats: Categoria[]; membros: { id: string; nome: string }[]; contaNome: (id: string) => string; cartaoNome: (id: string) => string;
   catNome: (id: string | null) => string; nomeDe: (id: string) => string; enviar: Enviar;
 }) {
@@ -568,7 +569,7 @@ function Extrato({ aPagar, hoje, irPagar, ligadas, saldos, lancs, parcelas, idsP
                     </button>
                   )}
                 </div>
-                {editando === it.chave && <EditarCompra c={c} cats={cats} membros={membros} enviar={enviar} fechar={() => setEditando(null)} />}
+                {editando === it.chave && <EditarCompra c={{ ...c, cartao_id: p.cartao_id }} cats={cats} membros={membros} cartoes={cartoes} enviar={enviar} fechar={() => setEditando(null)} />}
               </li>
             );
           })}

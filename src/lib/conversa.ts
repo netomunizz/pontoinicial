@@ -60,7 +60,7 @@ export const TEMAS: Tema[] = [
   { chave: 'datas', palavras: /\b(data especial|datas especiais|aniversario|aniversarios|lembrete|lembretes|agenda|casamento|namoro)\b/,
     texto: 'Datas especiais (aniversários, casamento, feriados) ficam em Cadastros › Datas especiais. "Juntos desde" e "Casados desde" se configuram em Perfil › Nós dois. Lembretes se criam no chat: "lembrar de levar o carro na revisão dia 20". No Início aparecem os lembretes dos próximos 20 dias.' },
   { chave: 'senha', palavras: /\b(senha|trocar (a )?senha|esqueci)\b/,
-    texto: 'Para trocar a senha: Perfil › Alterar senha. Se esquecer, a senha é trocada direto no Supabase, por quem cuida do app.' },
+    texto: 'Para trocar a sua senha: Perfil › Alterar senha. Se o seu par esquecer, o administrador troca em Perfil › Senha do par (pede a senha do administrador para confirmar).' },
   { chave: 'tema', palavras: /\b(tema|modo escuro|modo claro|escuro|claro|aparencia|cores?)\b/,
     texto: 'O visual se troca em Perfil › Aparência: Claro, Escuro ou Automático (segue o celular).' },
   { chave: 'sair', palavras: /\b(sair|deslogar|logout|desconectar)\b/,

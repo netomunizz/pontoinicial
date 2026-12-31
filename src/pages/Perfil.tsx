@@ -100,6 +100,8 @@ export function Perfil() {
         <button className="btn-claro" disabled={!senha}>Alterar senha</button>
       </form>
 
+      {eu && admins.includes(eu.id) && membros.filter((m) => m.id !== eu.id).map((m) => <SenhaDoPar key={m.id} id={m.id} nome={m.nome.split(' ')[0]} />)}
+
       <div className="card flex flex-wrap items-center justify-between gap-3">
         <div><p className="font-medium">Ponto inicial</p><p className="text-xs text-suave">Altura, peso inicial, meta e frequência de pesagem.</p></div>
         <button className="btn-claro" onClick={async () => { await supabase.from('profiles').update({ configurado: false }).eq('id', sessao!.user.id); await recarregar(); }}>Responder de novo</button>
@@ -120,5 +122,45 @@ export function Perfil() {
 
       <button className="btn-claro w-full" onClick={() => { window.location.hash = '#/'; void supabase.auth.signOut(); }}><LogOut size={18} /> Sair</button>
     </div>
+  );
+}
+
+// só o administrador vê: troca a senha do par (pede a sua antes)
+function SenhaDoPar({ id, nome }: { id: string; nome: string }) {
+  const [aberto, setAberto] = useState(false);
+  const [minha, setMinha] = useState('');
+  const [nova, setNova] = useState('');
+  const [ver, setVer] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    if (nova.length < 8) return setMsg({ tipo: 'erro', texto: 'A senha nova precisa ter pelo menos 8 caracteres.' });
+    setSalvando(true); setMsg(null);
+    const { error } = await supabase.rpc('trocar_senha_do_par', { p_minha: minha, p_par: id, p_nova: nova });
+    setSalvando(false);
+    if (error) return setMsg({ tipo: 'erro', texto: mensagemErro(error) });
+    setMinha(''); setNova(''); setAberto(false);
+    setMsg({ tipo: 'ok', texto: `Senha de ${nome} trocada. Passe a senha nova para ${nome} pessoalmente.` });
+  }
+  return (
+    <section className="card space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><p className="font-medium">Senha de {nome}</p><p className="text-xs text-suave">Se {nome} esquecer a senha, troque aqui.</p></div>
+        {!aberto && <button className="btn-claro" onClick={() => { setAberto(true); setMsg(null); }}>Trocar senha de {nome}</button>}
+      </div>
+      {aberto && (
+        <form onSubmit={salvar} className="space-y-3">
+          <label className="block"><span className="rotulo">Senha nova de {nome}</span>
+            <input className="campo" type={ver ? 'text' : 'password'} value={nova} onChange={(e) => setNova(e.target.value)} autoComplete="new-password" minLength={8} maxLength={72} required /></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-destaque size-4" checked={ver} onChange={(e) => setVer(e.target.checked)} /> Mostrar a senha nova</label>
+          <label className="block"><span className="rotulo">Sua senha (para confirmar que é você)</span>
+            <input className="campo" type="password" value={minha} onChange={(e) => setMinha(e.target.value)} autoComplete="current-password" required /></label>
+          <div className="flex gap-2"><button className="btn-primario" disabled={salvando || !minha || nova.length < 8}>{salvando ? 'Trocando…' : 'Trocar senha'}</button>
+            <button type="button" className="btn-claro" onClick={() => { setAberto(false); setMinha(''); setNova(''); }}>Cancelar</button></div>
+        </form>
+      )}
+      {msg && <p role="status" className={`text-sm ${msg.tipo === 'erro' ? 'text-red-400' : 'text-destaque-forte'}`}>{msg.texto}</p>}
+    </section>
   );
 }
