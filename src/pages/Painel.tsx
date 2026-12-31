@@ -185,6 +185,9 @@ export function Painel() {
       if (!v) continue;
       const falado = jaFalei(x, v);
       if (!falado && !naHora(x, hoje)) continue;
+      // já tem pedido desse cliente para o mesmo dia: o lembrete do pedido basta
+      const cid = (x as { cliente_id?: string | null }).cliente_id;
+      if (cid && emp.vendas.some((p) => p.cliente_id === cid && p.entrega === v.dia && p.status !== 'entregue')) continue;
       const q = quanto(x, v);
       out.push({ chave: `d${x.id}`, tipo: 'empreender', titulo: `Falar com ${x.nome}: ${x.tipo === 'outra' ? x.ocasiao : q ? `faz ${q}` : 'aniversário'} ${emQuantos(hoje, v.dia)}`, dia: v.dia, n: diasAte(hoje, v.dia), feito: falado, dono, casal: false,
         marcar: () => void rodar(async () => await supabase.from('empreender_datas').update({ falado_ate: falado ? null : v.dia }).eq('id', x.id)) });
@@ -196,7 +199,7 @@ export function Painel() {
       out.push({ chave: `t${t.id}`, tipo: 'empreender', titulo: cli ? `${t.titulo} (${cli})` : t.titulo, dia: t.dia!, n, feito: !!t.feito_em, dono: t.dono_id ?? t.user_id, casal: false,
         marcar: () => void rodar(async () => await supabase.from('empreender_tarefas').update({ feito_em: t.feito_em ? null : agora() }).eq('id', t.id)) });
     }
-    const abertos = aEntregar(emp.vendas, hoje, somarDias(hoje, 20)).map((x) => x.v), entregues = emp.vendas.filter((v) => v.status === 'entregue' && v.entrega && (v.entregue_em ?? '') >= somarDias(hoje, -7));
+    const abertos = aEntregar(emp.vendas, hoje, somarDias(hoje, 20)).map((x) => x.v), entregues = emp.vendas.filter((v) => v.status === 'entregue' && v.recebido_em && v.entrega && (v.entregue_em ?? '') >= somarDias(hoje, -7)); // não recebido aparece só como "Cobrar"
     for (const v of [...abertos, ...entregues]) {
       const cli = emp.clientes.find((c) => c.id === v.cliente_id)?.nome, feito = v.status === 'entregue';
       const oque = (v.venda_itens ?? []).map((i) => i.nome).join(', ');
