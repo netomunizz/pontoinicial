@@ -157,7 +157,7 @@ export function Saude() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="rotulo mb-0">Treino de hoje · {DIAS[dow]}</p>
-                <h2 className="text-xl font-semibold">{doDia ? doDia.nome : 'Descanso'}</h2>
+                <h2 className="text-xl font-semibold">{doDia ? doDia.nome : minhas.length ? 'Livre' : 'Descanso'}</h2>
               </div>
               {minhas.length > 1 && (
                 <select className="campo w-auto py-1.5 text-sm" value={doDia?.id ?? ''} onChange={(e) => setFichaHoje(e.target.value || null)} aria-label="Trocar treino de hoje">
@@ -166,7 +166,13 @@ export function Saude() {
                 </select>
               )}
             </div>
-            {!doDia ? <p className="text-sm text-suave">{minhas.length ? 'Nenhum treino marcado para hoje. Escolha um acima se quiser treinar.' : souEu ? 'Monte os treinos da sua ficha abaixo.' : 'Sem treino cadastrado.'}</p>
+            {!doDia ? (minhas.length && souEu ? (
+              // treino sem dia marcado: começa direto daqui
+              <div className="space-y-2">
+                <p className="text-sm text-suave">Nenhum treino marcado para hoje. Vai treinar? Escolha qual:</p>
+                {minhas.map((f) => <button key={f.id} className="btn-primario w-full py-4 text-lg" onClick={() => { setFichaHoje(f.id); setTreinando(true); }}><Dumbbell size={20} /> Começar {f.nome}</button>)}
+              </div>
+            ) : <p className="text-sm text-suave">{minhas.length ? 'Nenhum treino marcado para hoje.' : souEu ? 'Monte os treinos da sua ficha abaixo.' : 'Sem treino cadastrado.'}</p>)
               : exDoDia.length === 0 ? <p className="text-sm text-suave">Essa ficha ainda não tem exercícios.</p> : (
               <>
                 <div className="flex items-center gap-3">
