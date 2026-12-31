@@ -24,6 +24,8 @@ describe('vendas', () => {
     expect([proximoStatus('lancado'), proximoStatus('fazendo'), proximoStatus('pronto'), proximoStatus('entregue')]).toEqual(['fazendo', 'pronto', 'entregue', null]);
     expect(rotuloStatus({ status: 'entregue', entrega_tipo: 'retirada' })).toBe('Retirado');
     expect(rotuloStatus({ status: 'entregue', entrega_tipo: 'delivery' })).toBe('Entregue');
+    expect(rotuloStatus({ status: 'entregue', entrega_tipo: 'definir' }, true)).toBe('Concluído');
+    expect(rotuloStatus({ status: 'pronto', entrega_tipo: 'definir' }, true)).toBe('Pronto');
   });
   it('ranking do cliente que mais comprou', () => {
     const cs: Cliente[] = [{ id: 'a', dono_id: 'u1', nome: 'Ana', telefone: null, obs: null }, { id: 'b', dono_id: 'u1', nome: 'Bia', telefone: null, obs: null }];

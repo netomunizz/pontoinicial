@@ -14,7 +14,7 @@ export interface Cliente { id: string; dono_id: string; nome: string; telefone: 
 export const STATUS: { k: Status; rotulo: string }[] = [
   { k: 'lancado', rotulo: 'Lançado' }, { k: 'fazendo', rotulo: 'Fazendo' }, { k: 'pronto', rotulo: 'Pronto' }, { k: 'entregue', rotulo: 'Entregue' },
 ];
-export const rotuloStatus = (v: Pick<Venda, 'status' | 'entrega_tipo'>) => (v.status === 'entregue' && v.entrega_tipo === 'retirada' ? 'Retirado' : STATUS.find((s) => s.k === v.status)?.rotulo ?? v.status);
+export const rotuloStatus = (v: Pick<Venda, 'status' | 'entrega_tipo'>, servico = false) => (v.status === 'entregue' && servico ? 'Concluído' : v.status === 'entregue' && v.entrega_tipo === 'retirada' ? 'Retirado' : STATUS.find((s) => s.k === v.status)?.rotulo ?? v.status);
 export const proximoStatus = (s: Status): Status | null => (s === 'lancado' ? 'fazendo' : s === 'fazendo' ? 'pronto' : s === 'pronto' ? 'entregue' : null);
 
 /** Soma dos itens + acréscimo − desconto (o valor do produto, sem a entrega). */
