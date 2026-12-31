@@ -18,6 +18,7 @@ import { Evolucao, Exercicios, MaioresGastos } from '../components/RelatoriosNov
 import { MENU, SAUDE, type TipoRelatorio } from '../components/MenuRelatorios';
 import { Numero } from '../components/Numero';
 import { RelatorioDetalhado } from '../components/RelatorioDetalhado';
+import { RelatorioMetas } from '../components/RelatorioMetas';
 
 type Modo = 'mes' | 'ano' | 'livre';
 type Visao = 'eu' | 'nos';
@@ -50,6 +51,7 @@ function periodoLivre(de: string, ate: string): Periodo {
 export function Relatorios() {
   const [busca] = useSearchParams();
   const tipo = MENU.find((m) => m.id === busca.get('r'));
+  if (tipo?.id === 'metas') return <RelatorioMetas />;
   if (tipo) return <Relatorio key={tipo.id} tela={tipo.id} titulo={tipo.titulo} />;
   return (
     <div className="space-y-5">

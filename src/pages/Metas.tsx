@@ -1,7 +1,8 @@
 import { useAoMudar } from '../lib/eventos';
 import { CampoData } from '../components/CampoData';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Check, Flag, Lock, Minus, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { CalendarCheck, Check, Flag, Lock, Minus, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { LETRAS_MES, alternarMes, anoInicial, anosDasMetas, balanco, contarMeses, feito, marcado, mesesPerdidos } from '../lib/metas';
 import { NOMES_MES } from '../lib/eventos';
 import { IconeMetas } from '../components/Icones';
@@ -88,7 +89,10 @@ export function Metas() {
           <h1 className="text-3xl">Metas</h1>
           <p className="flex items-center gap-1.5 text-sm text-suave mt-1"><Lock size={13} /> Só você vê as suas</p>
         </div>
-        <button className="btn-primario" onClick={() => setNova(!nova)}><Plus size={16} /> Nova meta</button>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/relatorios?r=metas" className="btn-claro"><CalendarCheck size={16} /> Datas</Link>
+          <button className="btn-primario" onClick={() => setNova(!nova)}><Plus size={16} /> Nova meta</button>
+        </div>
       </header>
       {msg && <p role="status" className={`text-sm ${msg.erro ? 'text-red-400' : 'text-emerald-400'}`}>{msg.texto}</p>}
       {nova && <FormMeta cats={cats} rodar={rodar} fechar={() => setNova(false)} ano={anoAtual} anos={anos} />}
