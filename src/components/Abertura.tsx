@@ -42,7 +42,7 @@ export function Abertura({ carregando, aoTerminar }: { carregando: boolean; aoTe
     const passo = (agora: number) => {
       const dt = Math.min(64, agora - antes); antes = agora;
       const alvo = carregou.current ? 100 : 92 * (1 - Math.exp(-(agora - inicio) / 1400));
-      mostrado += (alvo - mostrado) * (1 - Math.exp(-dt / (carregou.current ? 70 : 160)));
+      mostrado += (alvo - mostrado) * (1 - Math.exp(-dt / (carregou.current ? 45 : 160)));
       if (carregou.current && 100 - mostrado < 0.4) mostrado = 100;
       setPct(mostrado);
       if (mostrado === 100 && quando === null) {
@@ -50,10 +50,10 @@ export function Abertura({ carregando, aoTerminar }: { carregando: boolean; aoTe
         if (reduzido) { setLetras(letrasMorfar('Aguarde', 'Tudo pronto', 1)); }
       }
       if (quando !== null) {
-        const t = agora - quando, dur = reduzido ? 0 : 700;
+        const t = agora - quando, dur = reduzido ? 0 : 420;
         if (!reduzido && t <= dur + 40 && agora - ultimaTroca > 45) { ultimaTroca = agora; setLetras(letrasMorfar('Aguarde', 'Tudo pronto', suave(Math.min(1, t / dur)))); }
-        if (t > dur + 380) setFase('saindo');
-        if (t > dur + 700) { fim.current(); return; }
+        if (t > dur + 160) setFase('saindo');
+        if (t > dur + 380) { fim.current(); return; }
       }
       quadro = requestAnimationFrame(passo);
     };
@@ -75,7 +75,7 @@ export function Abertura({ carregando, aoTerminar }: { carregando: boolean; aoTe
   const r = 52, volta = 2 * Math.PI * r;
   const pronto = fase !== 'carregando';
   return (
-    <div className={`min-h-dvh grid place-items-center transition-[opacity,transform,filter] duration-300 ease-out ${fase === 'saindo' ? 'opacity-0 scale-[1.04] blur-[2px]' : 'opacity-100'}`} role="status" aria-live="polite">
+    <div className={`fixed inset-0 z-[200] bg-fundo grid place-items-center transition-[opacity,transform,filter] duration-200 ease-out ${fase === 'saindo' ? 'opacity-0 scale-[1.04] blur-[2px]' : 'opacity-100'}`} role="status" aria-live="polite">
       <div className="flex flex-col items-center gap-5">
         <div className={`relative size-32 ${pronto ? 'abertura-estalo' : 'abertura-respira'}`}>
           <svg viewBox="0 0 120 120" className="size-full -rotate-90 overflow-visible" aria-hidden="true">

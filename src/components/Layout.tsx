@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useSessao } from '../lib/sessao';
 import { supabase } from '../lib/supabase';
 import { BookOpen, BriefcaseBusiness, CalendarCheck, ChartColumn, ClipboardList, FlaskConical, HeartPulse, House, LayoutGrid, LogOut, UserRound, Wallet } from 'lucide-react';
 import { IconeIA, IconeMetas } from './Icones';
 import { useAoVoltar } from '../lib/eventos';
-import { Assistente } from './Assistente';
 import { Marca } from './Marca';
 import { Protecao } from './Protecao';
+
+const Assistente = lazy(() => import('./Assistente').then((m) => ({ default: m.Assistente })));
 
 const INICIO = { to: '/', rotulo: 'Início', Icone: House };
 const FINANCAS = { to: '/financeiro', rotulo: 'Finanças', Icone: Wallet };
@@ -75,7 +76,7 @@ export function Layout() {
             <FlaskConical size={16} className="shrink-0" /><span><b>Modo teste</b> · nada aqui é real e tudo será apagado ao sair. Toque para sair.</span>
           </NavLink>
         )}
-        <div key={pathname} className="entrar"><Protecao><Outlet /></Protecao></div>
+        <div key={pathname} className="entrar"><Protecao><Suspense fallback={<p className="text-suave p-4">Carregando…</p>}><Outlet /></Suspense></Protecao></div>
       </main>
 
       <nav aria-label="Principal" className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-cartao border-t border-white/8 grid grid-cols-5 items-end px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))]">
@@ -92,7 +93,7 @@ export function Layout() {
       </nav>
 
       {mais && <FolhaMais fechar={() => setMais(false)} />}
-      {assistente && <Assistente fechar={fechar} />}
+      {assistente && <Suspense fallback={null}><Assistente fechar={fechar} /></Suspense>}
     </div>
   );
 }

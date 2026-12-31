@@ -82,13 +82,19 @@ export function Painel() {
   const nomeDe = (id: string) => membros.find((m) => m.id === id)?.nome ?? '—';
 
   const carregar = useCallback(async () => {
-    await supabase.rpc('gerar_contas', { p_ate: somarDias(hoje, 35) });
+    // as contas esperam o gerar_contas; o resto vai junto
+    const contas = supabase.rpc('gerar_contas', { p_ate: somarDias(hoje, 35) }).then(() => supabase.from('bills').select(CAMPOS_CONTA)
+      .neq('status', 'cancelada').or(`vencimento.gte.${somarDias(hoje, -60)},status.eq.pendente`).lte('vencimento', [somarDias(hoje, 15), ultimoDiaMes(mesFin)].sort()[1]).order('vencimento'));
+    const empreender = Promise.all([
+      supabase.from('empreender_datas').select('*'), supabase.from('empreender_tarefas').select('id,titulo,dia,feito_em,dono_id,user_id,cliente_id').not('dia', 'is', null),
+      supabase.from('vendas').select('*,venda_itens(produto_id,nome,valor,qtd)').or(`status.neq.entregue,entregue_em.gte.${somarDias(hoje, -7)},recebido_em.is.null`),
+      supabase.from('clientes').select('id,nome'),
+    ]);
     const [c, a, l, b, p, ag, f, cc, pe, tr, es, sd, an, ct, lg] = await Promise.all([
       supabase.from('daily_checkins').select('*').gte('dia', desde).order('dia'),
       supabase.from('water_logs').select('id, user_id, dia, ml, criado_em').gte('dia', semana),
       supabase.from('transactions').select('id,user_id,responsavel_id,conta_id,tipo,valor,dia,categoria_id,descricao,transferencia_id,estornado_em').gte('dia', mesPassado),
-      supabase.from('bills').select(CAMPOS_CONTA)
-        .neq('status', 'cancelada').or(`vencimento.gte.${somarDias(hoje, -60)},status.eq.pendente`).lte('vencimento', [somarDias(hoje, 15), ultimoDiaMes(mesFin)].sort()[1]).order('vencimento'),
+      contas,
       supabase.from('installments').select('valor, competencia, card_purchases(categoria_id, estornado_em, user_id, responsavel_id, descricao)').gte('competencia', mesPassado).lte('competencia', `${mesFin}-01`),
       supabase.from('agenda').select('*').order('dia'),
       supabase.from('faturas').select('cartao_id,competencia,total,pago,restante').lte('competencia', [somarDias(hoje, 45), `${mesFin}-01`].sort()[1]).order('competencia', { ascending: false }).limit(300),
@@ -102,11 +108,7 @@ export function Painel() {
       buscarLigadas(),
     ]);
     // Empreender dos dois: datas de clientes, tarefas e pedidos para entregar (se a tabela ainda não existir, só não aparece)
-    const [ed, et, ev, ec] = await Promise.all([
-      supabase.from('empreender_datas').select('*'), supabase.from('empreender_tarefas').select('id,titulo,dia,feito_em,dono_id,user_id,cliente_id').not('dia', 'is', null),
-      supabase.from('vendas').select('*,venda_itens(produto_id,nome,valor,qtd)').or(`status.neq.entregue,entregue_em.gte.${somarDias(hoje, -7)},recebido_em.is.null`),
-      supabase.from('clientes').select('id,nome'),
-    ]);
+    const [ed, et, ev, ec] = await empreender;
     setEmp({ datas: (ed.data ?? []) as never, tarefas: (et.data ?? []) as never, vendas: (ev.data ?? []) as never, clientes: ec.data ?? [] });
     const e = c.error ?? a.error ?? l.error ?? b.error ?? p.error ?? ag.error ?? f.error ?? cc.error ?? pe.error ?? tr.error ?? es.error ?? sd.error ?? an.error ?? ct.error ?? lg.error;
     if (e) { setErro(mensagemErro(e)); setEstado('erro'); return; }

@@ -20,6 +20,16 @@ interface Estado {
 }
 const Ctx = createContext<Estado | null>(null);
 
+interface Grupo { uid: string; householdId: string | null; casal: Estado['casal']; admins: string[]; modoTeste: boolean; membros: Perfil[] }
+const VAZIO: Grupo = { uid: '', householdId: null, casal: { juntos: null, casados: null }, admins: [], modoTeste: false, membros: [] };
+const GUARDADO = 'vida-grupo';
+function guardado(uid: string): Grupo | null {
+  try {
+    const g = JSON.parse(localStorage.getItem(GUARDADO) ?? 'null') as Grupo | null;
+    return g && g.uid === uid && g.householdId && Array.isArray(g.membros) ? g : null;
+  } catch { return null; }
+}
+
 export function SessaoProvider({ children }: { children: ReactNode }) {
   const [sessao, setSessao] = useState<Session | null>(null);
   const [householdId, setHouseholdId] = useState<string | null>(null);
@@ -29,30 +39,42 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   const [modoTeste, setModoTeste] = useState(false);
   const [carregando, setCarregando] = useState(true);
 
+  function aplicar(g: Grupo) {
+    setHouseholdId(g.householdId); setCasal(g.casal); setAdmins(g.admins); setModoTeste(g.modoTeste); setMembros(g.membros);
+  }
+
   async function carregarGrupo(s: Session | null) {
-    if (!s) { setHouseholdId(null); setMembros([]); setAdmins([]); setModoTeste(false); return; }
-    const { data: m } = await supabase.from('household_members').select('household_id').eq('user_id', s.user.id).maybeSingle();
-    setHouseholdId(m?.household_id ?? null);
-    if (m?.household_id) {
-      const { data: h } = await supabase.from('households').select('juntos_desde, casados_desde').eq('id', m.household_id).maybeSingle();
-      setCasal({ juntos: h?.juntos_desde ?? null, casados: h?.casados_desde ?? null });
-    }
-    const { data: pap } = await supabase.from('household_members').select('user_id, papel');
-    setAdmins((pap ?? []).filter((x) => x.papel === 'admin').map((x) => x.user_id));
-    const { data: mt } = await supabase.rpc('modo_teste_ativo');
-    setModoTeste(mt === true);
-    const { data: ps } = await supabase.from('profiles').select('id, nome, meta_agua_ml, altura_cm, peso_inicial, peso_meta, frequencia_peso_dias, configurado, nascimento, meta_treinos_semana, meta_estudo_semana_min').order('criado_em');
-    setMembros(ps ?? []);
+    if (!s) { aplicar(VAZIO); localStorage.removeItem(GUARDADO); return; }
+    // tudo ao mesmo tempo (antes era um pedido depois do outro)
+    const [m, pap, mt, ps] = await Promise.all([
+      supabase.from('household_members').select('household_id').eq('user_id', s.user.id).maybeSingle(),
+      supabase.from('household_members').select('user_id, papel'),
+      supabase.rpc('modo_teste_ativo'),
+      supabase.from('profiles').select('id, nome, meta_agua_ml, altura_cm, peso_inicial, peso_meta, frequencia_peso_dias, configurado, nascimento, meta_treinos_semana, meta_estudo_semana_min').order('criado_em'),
+    ]);
+    if (m.error || pap.error || ps.error) return; // sem rede: fica o que já estava
+    const hid = m.data?.household_id ?? null;
+    const h = hid ? (await supabase.from('households').select('juntos_desde, casados_desde').eq('id', hid).maybeSingle()).data : null;
+    const g: Grupo = {
+      uid: s.user.id, householdId: hid, casal: { juntos: h?.juntos_desde ?? null, casados: h?.casados_desde ?? null },
+      admins: (pap.data ?? []).filter((x) => x.papel === 'admin').map((x) => x.user_id), modoTeste: mt.data === true, membros: ps.data ?? [],
+    };
+    aplicar(g);
+    try { localStorage.setItem(GUARDADO, JSON.stringify(g)); } catch { /* sem espaço: segue */ }
   }
 
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data }) => {
       setSessao(data.session);
+      // abre na hora com o que ficou guardado neste aparelho e atualiza por trás
+      const g = data.session ? guardado(data.session.user.id) : null;
+      if (g) { aplicar(g); setCarregando(false); void carregarGrupo(data.session); return; }
       await carregarGrupo(data.session);
       setCarregando(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_ev, s) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((ev, s) => {
       setSessao(s);
+      if (ev !== 'SIGNED_IN' && ev !== 'SIGNED_OUT' && ev !== 'USER_UPDATED') return;
       // fora do callback para não travar o cliente de auth
       setTimeout(() => { void carregarGrupo(s); }, 0);
     });
