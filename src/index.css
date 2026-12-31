@@ -86,7 +86,12 @@ button, nav { user-select: none; }
 .ligar { animation: ligar 1.1s ease-out both; }
 .so-claro, :root[data-tema="claro"] .so-escuro { display: none; }
 :root[data-tema="claro"] .so-claro { display: block; }
-@media (prefers-reduced-motion: reduce) { .entrar, .folha, .veu, .acender, .ligar { animation: none; } }
+@keyframes abertura-respira { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.025); } }
+@keyframes abertura-estalo { 0% { transform: scale(1); } 40% { transform: scale(1.07); } 100% { transform: scale(1); } }
+.abertura-respira { animation: abertura-respira 2.2s ease-in-out infinite; }
+.abertura-estalo { animation: abertura-estalo 420ms cubic-bezier(.2,.9,.3,1.3); }
+.abertura-brilho { filter: drop-shadow(0 0 6px color-mix(in oklab, var(--color-destaque) 55%, transparent)); }
+@media (prefers-reduced-motion: reduce) { .entrar, .folha, .veu, .acender, .ligar, .abertura-respira, .abertura-estalo { animation: none; } }
 
 /* Relatório em PDF: "Imprimir > Salvar como PDF" sai em fundo branco, sem menus nem botões */
 @media print {

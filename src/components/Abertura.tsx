@@ -5,57 +5,61 @@ import { MANUTENCAO, SEM_INTERNET } from '../lib/foraDoAr';
 const LETRAS = 'abcdefghijklmnopqrstuvwxyz';
 const calmo = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Troca as letras de uma palavra para outra, uma a uma, com letras soltas no meio. */
-export function passoMorfar(de: string, para: string, t: number, sorteio: () => number = Math.random) {
+/** Letra por letra de uma palavra virando outra; `fixa` = já chegou na letra final. */
+export function letrasMorfar(de: string, para: string, t: number, sorteio: () => number = Math.random) {
   const n = Math.max(de.length, para.length);
-  let s = '';
+  const out: { c: string; fixa: boolean }[] = [];
   for (let i = 0; i < n; i++) {
     const vez = 0.35 + (0.65 * (i + 1)) / n; // cada letra vira na sua vez
-    if (t >= vez) s += para[i] ?? '';
-    else if (t >= vez - 0.35) s += para[i] === ' ' || de[i] === ' ' ? ' ' : LETRAS[Math.floor(sorteio() * LETRAS.length)];
-    else s += de[i] ?? '';
+    if (t >= vez) out.push({ c: para[i] ?? '', fixa: true });
+    else if (t >= vez - 0.35) out.push({ c: para[i] === ' ' || de[i] === ' ' ? ' ' : LETRAS[Math.floor(sorteio() * LETRAS.length)], fixa: false });
+    else out.push({ c: de[i] ?? '', fixa: t === 0 });
   }
-  return s.replace(/\s+$/, '');
+  while (out.length && !out[out.length - 1].c.trim()) out.pop();
+  return out;
 }
+export const passoMorfar = (de: string, para: string, t: number, sorteio?: () => number) => letrasMorfar(de, para, t, sorteio).map((x) => x.c).join('');
+
+const suave = (x: number) => 1 - Math.pow(1 - x, 3);
 
 export function Abertura({ carregando, aoTerminar }: { carregando: boolean; aoTerminar: () => void }) {
   const [pct, setPct] = useState(0);
-  const [palavra, setPalavra] = useState('Aguarde');
+  const [letras, setLetras] = useState(() => letrasMorfar('Aguarde', 'Tudo pronto', 0));
   const [fase, setFase] = useState<'carregando' | 'pronto' | 'saindo'>('carregando');
   const [demorou, setDemorou] = useState(false);
   const fim = useRef(aoTerminar);
   fim.current = aoTerminar;
+  const carregou = useRef(!carregando);
+  carregou.current = !carregando;
 
-  // enquanto espera, sobe devagar até 92%
-  useEffect(() => {
-    if (!carregando) return;
-    const t = setInterval(() => setPct((p) => p + (92 - p) * 0.07), 90);
-    const d = setTimeout(() => setDemorou(true), 12000);
-    return () => { clearInterval(t); clearTimeout(d); };
-  }, [carregando]);
+  useEffect(() => { const d = setTimeout(() => setDemorou(true), 12000); return () => clearTimeout(d); }, []);
 
-  // carregou: vai a 100%, "Pronto", e a palavra se transforma
+  // um só laço de animação: a bola anda macia até o alvo; no fim, "Pronto" e a palavra se transforma
   useEffect(() => {
-    if (carregando) return;
-    if (calmo()) { setPct(100); setPalavra('Tudo pronto'); const t = setTimeout(() => fim.current(), 250); return () => clearTimeout(t); }
-    let cancelado = false;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const ir = setInterval(() => setPct((p) => { const n = Math.min(100, p + 9); if (n >= 100) clearInterval(ir); return n; }), 25);
-    timers.push(setTimeout(() => {
-      if (cancelado) return;
-      setFase('pronto');
-      const inicio = performance.now(), dur = 650;
-      const morfar = setInterval(() => {
-        const t = Math.min(1, (performance.now() - inicio) / dur);
-        setPalavra(passoMorfar('Aguarde', 'Tudo pronto', t));
-        if (t >= 1) clearInterval(morfar);
-      }, 40);
-      timers.push(morfar as unknown as ReturnType<typeof setTimeout>);
-      timers.push(setTimeout(() => setFase('saindo'), dur + 350));
-      timers.push(setTimeout(() => fim.current(), dur + 650));
-    }, 320));
-    return () => { cancelado = true; clearInterval(ir); timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); };
-  }, [carregando]);
+    const reduzido = calmo();
+    const inicio = performance.now();
+    let mostrado = 0, antes = inicio, quando: number | null = null, quadro = 0, ultimaTroca = 0;
+    const passo = (agora: number) => {
+      const dt = Math.min(64, agora - antes); antes = agora;
+      const alvo = carregou.current ? 100 : 92 * (1 - Math.exp(-(agora - inicio) / 1400));
+      mostrado += (alvo - mostrado) * (1 - Math.exp(-dt / (carregou.current ? 70 : 160)));
+      if (carregou.current && 100 - mostrado < 0.4) mostrado = 100;
+      setPct(mostrado);
+      if (mostrado === 100 && quando === null) {
+        quando = agora; setFase('pronto');
+        if (reduzido) { setLetras(letrasMorfar('Aguarde', 'Tudo pronto', 1)); }
+      }
+      if (quando !== null) {
+        const t = agora - quando, dur = reduzido ? 0 : 700;
+        if (!reduzido && t <= dur + 40 && agora - ultimaTroca > 45) { ultimaTroca = agora; setLetras(letrasMorfar('Aguarde', 'Tudo pronto', suave(Math.min(1, t / dur)))); }
+        if (t > dur + 380) setFase('saindo');
+        if (t > dur + 700) { fim.current(); return; }
+      }
+      quadro = requestAnimationFrame(passo);
+    };
+    quadro = requestAnimationFrame(passo);
+    return () => cancelAnimationFrame(quadro);
+  }, []);
 
   if (demorou && carregando) {
     return (
@@ -68,24 +72,31 @@ export function Abertura({ carregando, aoTerminar }: { carregando: boolean; aoTe
     );
   }
 
-  const r = 52, volta = 2 * Math.PI * r, n = Math.round(pct);
+  const r = 52, volta = 2 * Math.PI * r;
   const pronto = fase !== 'carregando';
   return (
-    <div className={`min-h-dvh grid place-items-center transition-opacity duration-300 ${fase === 'saindo' ? 'opacity-0' : 'opacity-100'}`} role="status" aria-live="polite">
+    <div className={`min-h-dvh grid place-items-center transition-[opacity,transform,filter] duration-300 ease-out ${fase === 'saindo' ? 'opacity-0 scale-[1.04] blur-[2px]' : 'opacity-100'}`} role="status" aria-live="polite">
       <div className="flex flex-col items-center gap-5">
-        <div className="relative size-36">
-          <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden="true">
-            <circle cx="60" cy="60" r={r} fill="none" strokeWidth="7" className="stroke-white/10" />
-            <circle cx="60" cy="60" r={r} fill="none" strokeWidth="7" strokeLinecap="round" className="stroke-destaque transition-[stroke-dashoffset] duration-150"
-              strokeDasharray={volta} strokeDashoffset={volta * (1 - pct / 100)} />
+        <div className={`relative size-32 ${pronto ? 'abertura-estalo' : 'abertura-respira'}`}>
+          <svg viewBox="0 0 120 120" className="size-full -rotate-90 overflow-visible" aria-hidden="true">
+            <defs>
+              <linearGradient id="abertura-cor" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stopColor="var(--color-destaque)" />
+                <stop offset="1" stopColor="var(--color-par)" />
+              </linearGradient>
+            </defs>
+            <circle cx="60" cy="60" r={r} fill="none" strokeWidth="6" className="stroke-white/8" />
+            <circle cx="60" cy="60" r={r} fill="none" strokeWidth="6" strokeLinecap="round" stroke="url(#abertura-cor)"
+              className="abertura-brilho" strokeDasharray={volta} strokeDashoffset={volta * (1 - pct / 100)} />
           </svg>
-          <span className={`absolute inset-0 grid place-items-center font-bold tabular-nums ${pronto ? 'text-xl text-apoio' : 'text-3xl'}`}>
-            {pronto ? 'Pronto' : `${n}%`}
-          </span>
+          <span className={`absolute inset-0 grid place-items-center text-[1.7rem] font-bold tabular-nums transition-[opacity,transform] duration-300 ${pronto ? 'opacity-0 scale-75' : 'opacity-100'}`}>{Math.round(pct)}%</span>
+          <span className={`absolute inset-0 grid place-items-center text-lg font-bold text-apoio transition-[opacity,transform] duration-300 delay-75 ${pronto ? 'opacity-100' : 'opacity-0 scale-110'}`}>Pronto</span>
         </div>
         <div className="text-center">
-          <p className={`text-lg font-semibold tracking-wide min-h-7 ${pronto ? 'text-tinta' : 'text-suave'}`} aria-label={pronto ? 'Tudo pronto' : 'Aguarde'}>{palavra}</p>
-          <p className={`text-sm text-suave transition-opacity ${pronto ? 'opacity-0' : 'opacity-100'}`}>Só um momento</p>
+          <p className="text-lg font-semibold tracking-wide min-h-7" aria-label={pronto ? 'Tudo pronto' : 'Aguarde'}>
+            {letras.map((x, i) => <span key={i} className={`transition-colors duration-200 ${x.fixa ? (pronto ? 'text-tinta' : 'text-suave') : 'text-destaque-forte opacity-70'}`}>{x.c === ' ' ? '\u00a0' : x.c}</span>)}
+          </p>
+          <p className={`text-sm text-suave transition-opacity duration-300 ${pronto ? 'opacity-0' : 'opacity-100'}`}>Só um momento</p>
         </div>
       </div>
     </div>
